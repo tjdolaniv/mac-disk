@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from . import disk as disk_mod
+from . import machine
 from .collect import collect, personal_names
 from .progress import Progress
 from .redact import LeakError, Redactor
@@ -118,6 +119,8 @@ def main(argv: list[str] | None = None) -> Path:
     result["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                       "macos": platform.mac_ver()[0],
                       "full_disk_access": _full_disk_access(walk_home)}
+    if not a.no_disk:
+        result["meta"]["hardware"] = machine.gather()
     apple = json.loads(Path(a.apple).read_text()) if a.apple else None
     md = render(result, apple=apple)
     data = json.dumps(result, indent=1, ensure_ascii=False)

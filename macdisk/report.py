@@ -74,6 +74,9 @@ def render(result: dict, apple: dict | None = None) -> str:
     if meta:
         L += [f"Generated {meta.get('generated', '')} · macOS {meta.get('macos', '')} · "
               f"Full Disk Access: {meta.get('full_disk_access', 'unknown')}", ""]
+        hw_line = _hardware_line(meta.get("hardware") or {})
+        if hw_line:
+            L += [hw_line, ""]
     L += ["Sizes are decimal (1 GB = 1,000,000,000 bytes), like Finder and System Settings. "
           "Personal folders are reported as totals only; no document names are included.", ""]
 
@@ -205,6 +208,15 @@ def render(result: dict, apple: dict | None = None) -> str:
           "- The macOS row is the sealed System volume plus Preboot (Cryptexes). It can't be reduced.",
           ""]
     return "\n".join(L)
+
+
+def _hardware_line(hw: dict) -> str:
+    model = hw.get("model", "")
+    if hw.get("model_id"):
+        model = f"{model} ({hw['model_id']})" if model else hw["model_id"]
+    chip = ", ".join(x for x in (hw.get("chip"), hw.get("cores")) if x)
+    memory = f"{hw['memory']} memory" if hw.get("memory") else ""
+    return " · ".join(x for x in (model, chip, memory) if x)
 
 
 def _notes(i: dict) -> str:

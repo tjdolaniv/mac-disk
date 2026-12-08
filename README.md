@@ -5,6 +5,7 @@ A privacy-preserving report of where storage goes on a Mac, organised like
 
 ## What it reports
 
+- The Mac's model, chip, core count and memory
 - Disk capacity, used, free, purgeable space, local Time Machine snapshots and APFS volumes
 - Totals per Storage Settings category (Applications, Developer, Documents, Photos, System Data, ...), compared with the figures Storage Settings shows
 - Each installed app with its size, plus its data in `~/Library` (Containers, Caches, Application Support)
@@ -25,6 +26,8 @@ A privacy-preserving report of where storage goes on a Mac, organised like
   names from outside the scanned folders. This includes app bundles: an `Info.plist`,
   `Contents` folder or `.app` that is a symlink is not read.
 - The scan path is passed to `osascript` as an argument, never as part of the script.
+- Hardware details are limited to model, chip, cores and memory. The serial number, hardware
+  UUID and part number are never read into the output.
 
 ## Running as root
 
