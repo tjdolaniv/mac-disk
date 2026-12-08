@@ -164,6 +164,17 @@ def render(result: dict, apple: dict | None = None) -> str:
                     [[f"`{i['label']}`", i["category"], fmt_bytes(i["bytes"])] for i in dev[:25]])
         L.append("")
 
+    # ---- apple intelligence ----
+    ai = sorted([i for i in result["items"] if "ai" in i["tags"]], key=lambda i: -i["bytes"])
+    if ai:
+        L += [f"## Apple Intelligence — {fmt_bytes(sum(i['bytes'] for i in ai))}", "",
+              "On-device models and their state, wherever Storage Settings files them. "
+              "Folders macOS blocks from reading count as zero.", ""]
+        L += _table(["Location", "Category", "Size", "Notes"],
+                    [[f"`{i['label']}`", i["category"], fmt_bytes(i["bytes"]), _notes(i)]
+                     for i in ai])
+        L.append("")
+
     # ---- documents by type ----
     if result.get("doc_types"):
         L += ["## Personal files by type", "",

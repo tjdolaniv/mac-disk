@@ -28,15 +28,15 @@ The report follows the category order in **System Settings → General → Stora
 | Category or section | How the scanner assigns it |
 | --- | --- |
 | Applications | App bundles under system and user Applications folders, plus some app data. The app inventory associates measured data in Containers, Group Containers, Caches, and Application Support by app name or bundle ID. |
-| Developer | Recognized development directories, including Xcode and simulator files. The Developer footprint section also includes tagged tools and caches categorized elsewhere, such as Homebrew and package caches in System Data. |
-| Documents | Documents, Desktop, Downloads, Public, other personal folders, and media outside recognized libraries. Third-party cloud storage is included as a total with no extension breakdown. Hidden items in the home folder (such as `~/.cache` or `~/.rustup`) are counted under System Data instead; Storage Settings may count them as Documents. |
+| Developer | Recognized development directories, including Xcode and simulator files. The Developer footprint section also includes tagged tools and caches categorized elsewhere, such as Homebrew in System Data and package caches like `~/.npm` in Documents. |
+| Documents | Documents, Desktop, Downloads, Public, other personal folders, and media outside recognized libraries. Hidden items in the home folder (such as `~/.cache`, `~/.rustup`, or `~/.vscode`) are included, matching Storage Settings. Third-party cloud storage and hidden home items are included as totals with no extension breakdown. |
 | iCloud Drive | One aggregate for `~/Library/Mobile Documents`. |
 | Photos, Music, TV, Podcasts, and Books | Recognized media libraries or known application containers. Other media files may fall under Documents or System Data. |
 | Mail and Messages | Recognized library directories and containers, measured in aggregate. |
 | Trash and Other Users | The current user’s Trash and an aggregate for other users’ home directories. Shared files are classified separately under Documents. |
-| macOS and System Data | Measured system and app-state files, plus applicable APFS volume figures when the scan qualifies for reconciliation. |
+| macOS and System Data | Measured system and app-state files, plus applicable APFS volume figures when the scan qualifies for reconciliation. Components macOS downloads onto the Data volume (`/System/Library/AssetsV2`, such as Siri, dictation and language data) count as macOS, one row per component with a readable name. `/private/var/db` is listed one folder per row under System Data. |
 
-If Storage Settings figures are supplied, the report shows them alongside its estimates. The **Difference** column subtracts the supplied figure from the scanner’s measured total. The app inventory and Developer footprint are views of the same scan, so adding them to the category totals would count some space twice.
+If Storage Settings figures are supplied, the report shows them alongside its estimates. The **Difference** column subtracts the supplied figure from the scanner’s measured total. The **Apple Intelligence** section groups the on-device model folders in `/System/Library/AssetsV2` (counted as macOS) with the model state in `/private/var/db` (counted as System Data). The model folders are protected by System Integrity Protection and can't be read even with Full Disk Access and sudo, so they count as zero and their space falls into Unattributed. The same applies to a few folders in `/private/var/db`, such as the Spotlight index and the Rosetta cache. The app inventory, Developer footprint and Apple Intelligence section are views of the same scan, so adding them to the category totals would count some space twice.
 
 ## Privacy rules
 

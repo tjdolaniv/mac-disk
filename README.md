@@ -9,6 +9,7 @@ A privacy-preserving report of where storage goes on a Mac, organised like
 - Totals per Storage Settings category (Applications, Developer, Documents, Photos, System Data, ...), compared with the figures Storage Settings shows
 - Each installed app with its size, plus its data in `~/Library` (Containers, Caches, Application Support)
 - Developer footprint (Xcode, simulators, Homebrew, package caches), wherever macOS files it
+- macOS components (Siri, dictation, language data, ...) and Apple Intelligence models, plus `/private/var/db` by folder
 - Personal files by **extension only**
 - Candidates for reclaiming space. It never deletes anything.
 
@@ -28,7 +29,10 @@ A privacy-preserving report of where storage goes on a Mac, organised like
 ## Running as root
 
 Some system folders (`/private/var/db`, parts of `/private/var/folders`, other users' homes)
-can only be read as root. To include them:
+can only be read as root, and some (Mail, Messages, Safari) also need your terminal app to have
+Full Disk Access (System Settings → Privacy & Security). A few folders, including the Apple
+Intelligence models, the Spotlight index and the Rosetta cache, are protected by System
+Integrity Protection and can't be read even then. To include the rest:
 
 ```bash
 cd mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json

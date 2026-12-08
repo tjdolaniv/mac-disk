@@ -80,8 +80,8 @@ def test_categories_follow_storage_settings_order(result):
     ("~/Movies/TV", "TV"),
     ("~/Movies (other)", "Documents"),
     ("~/Other folders and files (2)", "Documents"),
-    ("~/.npm", "System Data"),
-    ("~/Other hidden items (1)", "System Data"),
+    ("~/.npm", "Documents"),
+    ("~/Other hidden items (1)", "Documents"),
     ("~/.Trash", "Trash"),
     ("/Users/Shared", "Documents"),
     ("Other user accounts (1)", "Other Users"),
@@ -146,6 +146,20 @@ def test_app_data_joined_to_app(result):
 def test_document_types_by_extension_only(result):
     assert ".pdf" in result["doc_types"]
     assert result["doc_types"][".pdf"]["bytes"] > 0
+
+
+def test_hidden_home_items_count_as_documents_without_type_breakdown(result, fake_home):
+    # Storage Settings files hidden home items (tool caches like ~/.npm and
+    # anything else starting with a dot) under Documents. They stay out of the
+    # "Personal files by type" breakdown so caches don't swamp real documents.
+    items = by_label(result)
+    assert items["~/.npm"]["category"] == "Documents"
+    assert "dev" in items["~/.npm"]["tags"]
+    assert items["~/.npm"]["reclaim"]
+    assert items["~/Other hidden items (1)"]["category"] == "Documents"
+    # ~/Grandma Recipes.txt counts; ~/.somethingsecret/Holiday in Lisbon.txt does not
+    grandma = (fake_home / "Grandma Recipes.txt").stat().st_blocks * 512
+    assert result["doc_types"][".txt"]["bytes"] == grandma
 
 
 def test_personal_names_list_for_final_leak_check(fake_home):

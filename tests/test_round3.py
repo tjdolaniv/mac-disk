@@ -66,7 +66,7 @@ def test_notes_are_joined_without_doubled_punctuation():
 def test_system_folder_on_data_volume_counts_as_macos(bare):
     _, root, home = bare
     write(root / "System" / "Library" / "AssetsV2" / "x", 1000)
-    assert items(root, home)["/System"]["category"] == "macOS"
+    assert items(root, home)["/System/Library/AssetsV2/(files)"]["category"] == "macOS"
 
 
 # ---------- System Data excludes purgeable, like Storage Settings ----------
