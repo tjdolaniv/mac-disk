@@ -73,8 +73,23 @@ and the area being scanned. Areas are shown with the same allowlisted labels the
 Pass `--quiet` to turn it off. A full scan can take several minutes. Ctrl+C stops it
 without writing anything.
 
-Copy `apple-figures.example.json` to `reports/apple-figures.json` and fill it in from
-Storage Settings to get the "Storage Settings shows" column.
+For the "Storage Settings shows" column, either let the scan read the figures itself:
+
+```bash
+python3 -m macdisk --read-settings
+```
+
+This opens System Settings → General → Storage, waits for it to finish calculating
+(up to 4 minutes), and reads each category's size from the window with the macOS
+Accessibility API. Your terminal app needs permission to control the computer: System Settings →
+Privacy & Security → **Accessibility** (called **Device Control and Data Access** on newer
+macOS). Add the terminal with **+**, then quit and reopen it. Only category names and sizes are kept, and they are saved as
+`apple-figures.json` next to the report. It works with English-language System Settings;
+if it fails, the scan carries on and says why.
+
+Or copy `apple-figures.example.json` to `reports/apple-figures.json`, fill it in by hand,
+and pass it with `--apple`. With both options, figures read from the window take precedence
+and the file fills any gaps.
 
 Give the app running the scan **Full Disk Access** (System Settings → Privacy & Security)
 for complete numbers. Without it, protected folders are counted as unreadable.

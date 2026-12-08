@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import disk as disk_mod
 from . import machine
+from . import settings
 from .collect import collect, personal_names
 from .progress import Progress
 from .redact import LeakError, Redactor
@@ -92,6 +93,9 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--home", default=None, help="home folder (default: yours, even under sudo)")
     p.add_argument("--out", default="reports")
     p.add_argument("--apple", help="JSON of figures from System Settings > Storage")
+    p.add_argument("--read-settings", action="store_true",
+                   help="read the figures from System Settings > Storage (needs "
+                        "Accessibility permission for your terminal); --apple fills any gaps")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
     p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
@@ -122,6 +126,17 @@ def main(argv: list[str] | None = None) -> Path:
     if not a.no_disk:
         result["meta"]["hardware"] = machine.gather()
     apple = json.loads(Path(a.apple).read_text()) if a.apple else None
+    read_figures = None
+    if a.read_settings:
+        if prog:
+            prog.step("Reading System Settings > Storage")
+        try:
+            read_figures = settings.read()
+        except settings.SettingsReadError as e:
+            print(f"macdisk: couldn't read Storage Settings: {e}"
+                  + (" Using the --apple file instead." if a.apple else ""), file=sys.stderr)
+        else:
+            apple = {**(apple or {}), **read_figures}
     md = render(result, apple=apple)
     data = json.dumps(result, indent=1, ensure_ascii=False)
 
@@ -136,6 +151,8 @@ def main(argv: list[str] | None = None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     (out / "data.json").write_text(data)
     (out / "report.md").write_text(md)
+    if read_figures:
+        (out / "apple-figures.json").write_text(json.dumps(read_figures, indent=1) + "\n")
     hand_back(Path(a.out), out)
     if prog:
         prog.finish("Report written")
