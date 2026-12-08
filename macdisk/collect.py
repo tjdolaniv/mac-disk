@@ -136,9 +136,13 @@ def read_app(app: Path) -> dict:
     inside = _real_dir(app) and _real_dir(contents)
     if inside:
         try:
-            fd = os.open(contents / "Info.plist", os.O_RDONLY | os.O_NOFOLLOW)
+            # O_NONBLOCK so a named pipe can't block the open; then read only
+            # regular files (never pipes, devices or sockets).
+            fd = os.open(contents / "Info.plist",
+                         os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(fd, "rb") as f:
-                info = plistlib.load(f)
+                if stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    info = plistlib.load(f)
         except Exception:
             pass
     if not isinstance(info, dict):
