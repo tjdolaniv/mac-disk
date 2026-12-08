@@ -1,0 +1,206 @@
+"""Render collected data as Markdown, grouped like System Settings > Storage."""
+from __future__ import annotations
+
+import re
+from collections import defaultdict
+
+TOP_N = 15
+
+
+def fmt_bytes(n: float) -> str:
+    n = float(n)
+    sign = "-" if n < 0 else ""
+    n = abs(n)
+    for unit, size in (("TB", 1e12), ("GB", 1e9), ("MB", 1e6), ("KB", 1e3)):
+        if n >= size:
+            return f"{sign}{f'{n / size:.2f}'.rstrip('0').rstrip('.')} {unit}"
+    return f"{sign}{int(n)} bytes"
+
+
+def parse_size(s) -> int:
+    if isinstance(s, (int, float)):
+        return int(s)
+    m = re.match(r"\s*([\d.]+)\s*(TB|GB|MB|KB|bytes?)\s*$", s, re.I)
+    if not m:
+        raise ValueError(f"unrecognised size: {s!r}")
+    mult = {"tb": 1e12, "gb": 1e9, "mb": 1e6, "kb": 1e3}.get(m.group(2).lower(), 1)
+    return int(float(m.group(1)) * mult)
+
+
+def _table(headers, rows) -> list[str]:
+    out = ["| " + " | ".join(headers) + " |",
+           "|" + "|".join("---:" if h.endswith(("Size", "size", "Files", "data", "Total",
+                                                     "here", "shows", "Difference", "Share"))
+                          else "---" for h in headers) + "|"]
+    out += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    return out
+
+
+def category_totals(result: dict) -> dict:
+    """Measured bytes per category, plus macOS/System Data from volume figures."""
+    tot = defaultdict(int)
+    for i in result["items"]:
+        tot[i["category"]] += i["bytes"]
+    disk = result.get("disk") or {}
+    volumes = disk.get("volumes", [])
+    vols = defaultdict(int)
+    for v in volumes:
+        vols[v["role"]] += v["bytes"]
+    extra = {}
+    if volumes:
+        tot["macOS"] += vols["System"] + vols["Preboot"]
+        extra = {
+            "System Data (measured files)": tot["System Data"],
+            "VM volume (swap)": vols["VM"],
+            "Recovery/Update volumes": vols["Recovery"] + vols["Update"],
+        }
+        # Only reconcile against the volume the scan actually walked; without
+        # it, an "unattributed" figure would be meaningless (or negative).
+        scanned = [v for v in volumes if v.get("scanned")]
+        if len(scanned) == 1:
+            measured = sum(i["bytes"] for i in result["items"])
+            extra["Unattributed on scanned volume"] = scanned[0]["bytes"] - measured
+        tot["System Data"] = sum(extra.values())
+    return dict(tot), extra
+
+
+def render(result: dict, apple: dict | None = None) -> str:
+    apple = {k: parse_size(v) for k, v in (apple or {}).items() if v is not None}
+    disk = result.get("disk") or {}
+    meta = result.get("meta") or {}
+    tot, sysdata = category_totals(result)
+    L: list[str] = ["# Mac storage report", ""]
+    if meta:
+        L += [f"Generated {meta.get('generated', '')} · macOS {meta.get('macos', '')} · "
+              f"Full Disk Access: {meta.get('full_disk_access', 'unknown')}", ""]
+    L += ["Sizes are decimal (1 GB = 1,000,000,000 bytes), like Finder and System Settings. "
+          "Personal folders are reported as totals only; no document names are included.", ""]
+
+    # ---- disk overview ----
+    if disk:
+        snaps = disk.get("snapshots") or {}
+        L += ["## Disk overview", ""]
+        L += _table(["Measure", "Size"], [
+            ["Disk capacity (APFS container)", fmt_bytes(disk["container_size"])],
+            ["Used, as Storage Settings shows it", fmt_bytes(disk["used_as_shown"])],
+            ["Available (free + purgeable)", fmt_bytes(disk["available"])],
+            ["Purgeable (snapshots and caches macOS can drop)", fmt_bytes(disk["purgeable"])],
+            ["Actually free right now", fmt_bytes(disk["free"])],
+        ])
+        if snaps.get("count"):
+            L += ["", f"There are {snaps['count']} local Time Machine snapshots "
+                      f"({snaps['oldest']} to {snaps['newest']}). They usually account for much of "
+                      "the purgeable space; macOS deletes them automatically when space is needed."]
+        L += ["", "### APFS volumes", ""]
+        L += _table(["Volume", "Role", "Size"],
+                    [[v["name"], v["role"], fmt_bytes(v["bytes"])]
+                     for v in sorted(disk.get("volumes", []), key=lambda v: -v["bytes"])])
+        L.append("")
+
+    # ---- category summary ----
+    L += ["## Storage Settings categories", ""]
+    rows = []
+    for c in result["categories"]:
+        if not tot.get(c) and c not in apple:
+            continue
+        a = apple.get(c)
+        rows.append([c, fmt_bytes(tot.get(c, 0)), fmt_bytes(a) if a is not None else "–",
+                     fmt_bytes(tot.get(c, 0) - a) if a is not None else "–"])
+    L += _table(["Category", "Measured here", "Storage Settings shows", "Difference"], rows)
+    L += ["", "Storage Settings uses its own (undocumented) attribution rules, so expect "
+              "differences; the biggest is usually how much of System Data is purgeable.", ""]
+    if sysdata:
+        L += ["**What makes up System Data here:**", ""]
+        L += _table(["Component", "Size"], [[k, fmt_bytes(v)] for k, v in sysdata.items()])
+        if "Unattributed on scanned volume" in sysdata:
+            L += ["", "*Unattributed* is space in use on the scanned volume that this scan could "
+                      "not assign to a folder: local snapshots, purgeable space, APFS metadata, and "
+                      "folders that could not be read. It can be negative when cloned files are "
+                      "counted twice.", ""]
+        else:
+            L += ["", "The scanned volume could not be identified, so space that no folder "
+                      "accounts for is not included.", ""]
+
+    # ---- per-category detail ----
+    L += ["## Details by category", ""]
+    by_cat = defaultdict(list)
+    for i in result["items"]:
+        by_cat[i["category"]].append(i)
+    for c in result["categories"]:
+        items = sorted(by_cat.get(c, []), key=lambda i: -i["bytes"])
+        if not items:
+            continue
+        L += [f"### {c} — {fmt_bytes(sum(i['bytes'] for i in items))}", ""]
+        shown, rest = items[:TOP_N], items[TOP_N:]
+        L += _table(["Location", "Size", "Files", "Notes"],
+                    [[f"`{i['label']}`", fmt_bytes(i["bytes"]), f"{i['files']:,}",
+                      _notes(i)] for i in shown])
+        if rest:
+            L += [f"| *{len(rest)} smaller items* | {fmt_bytes(sum(i['bytes'] for i in rest))} | | |"]
+        unread = sum(i["unreadable"] for i in items)
+        if unread:
+            L += ["", f"⚠️ {unread:,} folders in this category could not be read."]
+        L.append("")
+
+    # ---- apps ----
+    if result.get("apps"):
+        L += ["## Installed applications", "",
+              "App data joins each app with its folders in `~/Library` (Containers, Caches, "
+              "Application Support) by bundle ID or app name; matches are best-effort.", ""]
+        L += _table(["App", "Version", "Source", "Location", "App size", "App data", "Total"],
+                    [[a["name"], a["version"], a["source"], a["location"], fmt_bytes(a["bytes"]),
+                      fmt_bytes(a["data_bytes"]), fmt_bytes(a["bytes"] + a["data_bytes"])]
+                     for a in result["apps"]])
+        L.append("")
+
+    # ---- developer footprint ----
+    dev = sorted([i for i in result["items"] if "dev" in i["tags"] or i["category"] == "Developer"],
+                 key=lambda i: -i["bytes"])
+    if dev:
+        L += [f"## Developer footprint — {fmt_bytes(sum(i['bytes'] for i in dev))}", "",
+              "Developer tools and caches, wherever Storage Settings files them.", ""]
+        L += _table(["Location", "Category", "Size"],
+                    [[f"`{i['label']}`", i["category"], fmt_bytes(i["bytes"])] for i in dev[:25]])
+        L.append("")
+
+    # ---- documents by type ----
+    if result.get("doc_types"):
+        L += ["## Personal files by type", "",
+              "Covers Documents, Desktop, Downloads, other home folders and media outside "
+              "the Photos/Music/TV libraries. Extensions only, no names.", ""]
+        L += _table(["Type", "Size"], [[k, fmt_bytes(v["bytes"])]
+                                       for k, v in list(result["doc_types"].items())[:TOP_N]])
+        L.append("")
+
+    # ---- reclaimable ----
+    rec = sorted([i for i in result["items"] if i.get("reclaim")], key=lambda i: -i["bytes"])
+    L += ["## Reclaimable candidates", "",
+          "Nothing has been deleted. These are the largest items that are generally safe to clear.", ""]
+    L += _table(["Location", "Size", "How"],
+                [[f"`{i['label']}`", fmt_bytes(i["bytes"]), i["reclaim"]] for i in rec[:20]])
+    L.append("")
+
+    # ---- coverage ----
+    home = result.get("home_total") or {}
+    unread = sum(i["unreadable"] for i in result["items"])
+    L += ["## Coverage and caveats", "",
+          f"- Home folder total: **{fmt_bytes(home.get('bytes', 0))}**.",
+          f"- Folders that could not be read: {unread:,}. Without Full Disk Access (or root), "
+          "protected folders such as Mail, Messages, Safari and some system areas are undercounted.",
+          "- Sizes are allocated space. Hard links are counted once. APFS clones can't be "
+          "detected and may be counted twice.",
+          "- iCloud files set to *Optimize Mac Storage* use little or no local space and show small.",
+          "- The macOS row is the sealed System volume plus Preboot (Cryptexes). It can't be reduced.",
+          ""]
+    return "\n".join(L)
+
+
+def _notes(i: dict) -> str:
+    parts = []
+    if i.get("note"):
+        parts.append(i["note"])
+    if i.get("unreadable"):
+        parts.append(f"{i['unreadable']:,} unreadable")
+    if i.get("reclaim"):
+        parts.append("reclaimable")
+    return "; ".join(parts)

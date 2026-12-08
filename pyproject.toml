@@ -1,0 +1,9 @@
+[project]
+name = "mac-disk"
+version = "0.1.0"
+description = "Privacy-preserving macOS storage report mapped to System Settings > Storage"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
