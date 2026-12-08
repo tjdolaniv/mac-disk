@@ -192,7 +192,7 @@ def test_read_settings_flag_uses_window_figures(fake_root, fake_home, tmp_path, 
     monkeypatch.setattr(settings, "read", lambda **kw: {"Applications": "41.54 GB"})
     path = run(fake_root, fake_home, tmp_path / "r", "--read-settings")
     assert "41.54 GB" in path.read_text()
-    saved = json.loads((path.parent / "apple-figures.json").read_text())
+    saved = json.loads((path.parent / "storage-settings-figures.json").read_text())
     assert saved == {"Applications": "41.54 GB"}
 
 
@@ -218,4 +218,5 @@ def test_read_settings_failure_falls_back_to_file(fake_root, fake_home, tmp_path
     path = run(fake_root, fake_home, tmp_path / "r", "--read-settings", "--apple", str(fig))
     assert "2.05 GB" in path.read_text()
     assert "Accessibility" in capsys.readouterr().err
-    assert not (path.parent / "apple-figures.json").exists()
+    saved = json.loads((path.parent / "storage-settings-figures.json").read_text())
+    assert saved == {"Developer": "2.05 GB"}  # the file's figures, nothing read

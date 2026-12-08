@@ -60,6 +60,10 @@ folders only, so it doesn't double-count or attribute the rest of the volume to 
   scans the whole output for the username, computer names and email addresses
   (`Redactor.assert_clean`).
 - Reports are written to `reports/`, which is gitignored.
+- Each run's folder also holds a shareable zip, `mac-storage-report-<date-time>.zip`, with
+  `SUMMARY.md` (disk at a glance and the comparison with Storage Settings), `comparison.csv`,
+  `report.md`, `data.json`, the Storage Settings figures when supplied, and this README and
+  `METHODOLOGY.md`. Everything in it passes the same leak checks as the report.
 
 ## Usage
 
