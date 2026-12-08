@@ -88,7 +88,7 @@ This opens System Settings → General → Storage, waits for it to finish calcu
 Accessibility API. Your terminal app needs permission to control the computer: System Settings →
 Privacy & Security → **Accessibility** (called **Device Control and Data Access** on newer
 macOS). Add the terminal with **+**, then quit and reopen it. Only category names and sizes are kept, and they are saved as
-`apple-figures.json` next to the report. It works with English-language System Settings;
+`storage-settings-figures.json` next to the report. It works with English-language System Settings;
 if it fails, the scan carries on and says why.
 
 Or copy `apple-figures.example.json` to `reports/apple-figures.json`, fill it in by hand,
