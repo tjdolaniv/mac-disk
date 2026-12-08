@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from . import disk as disk_mod
-from . import bundle, machine
+from . import bundle, machine, origin
 from . import settings
 from .collect import collect, personal_names
 from .progress import Progress
@@ -96,6 +96,9 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--read-settings", action="store_true",
                    help="read the figures from System Settings > Storage (needs "
                         "Accessibility permission for your terminal); --apple fills any gaps")
+    p.add_argument("--by-origin", action="store_true",
+                   help="also write storage-by-origin.html: a standalone page estimating how "
+                        "much is macOS, apps, your data and app caches")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
     p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
@@ -143,6 +146,9 @@ def main(argv: list[str] | None = None) -> Path:
     files = ["SUMMARY.md", "comparison.csv", "report.md", "data.json"]
     if figures:
         files.append(bundle.FIGURES_FILE)
+    page = origin.render_html(result) if a.by_origin else None
+    if page is not None:
+        files.append(bundle.ORIGIN_FILE)
     files += [d for d in bundle.DOC_FILES if (bundle.DOCS_DIR / d).is_file()]
     summary = bundle.summary_md(result, apple, files)
     comparison = bundle.comparison_csv(result, apple)
@@ -155,6 +161,8 @@ def main(argv: list[str] | None = None) -> Path:
     r.assert_clean(data)
     r.assert_clean(summary)
     r.assert_clean(comparison)
+    if page is not None:
+        r.assert_clean(page)
 
     out = Path(a.out) / dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
@@ -164,6 +172,8 @@ def main(argv: list[str] | None = None) -> Path:
     (out / "comparison.csv").write_text(comparison)
     if figures:
         (out / bundle.FIGURES_FILE).write_text(json.dumps(figures, indent=1) + "\n")
+    if page is not None:
+        (out / bundle.ORIGIN_FILE).write_text(page)
     for d in bundle.DOC_FILES:
         if d in files:
             (out / d).write_text((bundle.DOCS_DIR / d).read_text())

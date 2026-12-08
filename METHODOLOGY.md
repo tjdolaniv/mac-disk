@@ -38,6 +38,18 @@ The report follows the category order in **System Settings → General → Stora
 
 If Storage Settings figures are supplied, the report shows them alongside its estimates. They come from a file you fill in, or with `--read-settings` from the Storage window itself, read through Accessibility. Those are the rounded sizes the window displays, and only category names and sizes are kept. The **Difference** column subtracts the supplied figure from the scanner’s measured total. The **Apple Intelligence** section groups the on-device model folders in `/System/Library/AssetsV2` (counted as macOS) with the model state in `/private/var/db` (counted as System Data). The model folders are protected by System Integrity Protection and can't be read even with Full Disk Access and sudo, so they count as zero and their space falls into Unattributed. The same applies to a few folders in `/private/var/db`, such as the Spotlight index and the Rosetta cache. The app inventory, Developer footprint and Apple Intelligence section are views of the same scan, so adding them to the category totals would count some space twice.
 
+## Storage by origin (optional)
+
+With `--by-origin`, the scanner also writes `storage-by-origin.html`, a standalone page (inline styles, no scripts, nothing loaded from elsewhere) that regroups the same measurements by where the space comes from, rather than by Storage Settings category. Every location goes in exactly one bucket; the rules are in `macdisk/origin.py` and are an outside estimate, not Apple's:
+
+- **macOS**: the system volume, Preboot, Recovery and Update; components macOS downloads into `/System`; Apple's system state in `/private/var/db`, `/Library` and `/private`; and, as a group of their own, macOS's caches, indexes, logs and swap (`/System/Library/Caches`, `/Library/Caches`, `/private/var/folders`, Spotlight and on-device analysis, system logs, and Apple's folders in `~/Library/Caches`).
+- **Apps and app data**: app bundles, everything Storage Settings counts as Applications, `/Library/Application Support`, and developer tools. Apple's optional apps (iMovie, GarageBand, iWork) are their own group.
+- **Your data**: Photos, Messages, Mail, iCloud Drive, the media apps, personal files, and the per-user data Apple's own apps keep in `~/Library`.
+- **App caches and regenerable**: package-manager caches (`~/.npm`, `~/.cache`, pip, Homebrew), third-party apps' folders in `~/Library/Caches`, `~/Library/Logs`, and build output and installed libraries inside code projects. The last two are estimated from the file-type breakdown of personal files and moved out of Your data.
+- **Unknown**: unattributed space minus purgeable space, as in System Data.
+
+The buckets add up to the same total as the category table. Volume figures are included only when the scan covered a whole Data volume. `/private/var/folders` counts as macOS although some of it holds apps' temporary files, because the scan can't tell whose each file is. The page contains the same location labels as `report.md`, and passes the same checks for identifying strings before it is written.
+
 ## Privacy rules
 
 - **Personal files are aggregated.** The report uses fixed labels for personal locations and omits the names of documents, other users’ accounts, and files inside Photos, Mail, Messages, and cloud storage. For eligible personal files, it reports aggregate bytes by extension without showing filename stems. iCloud and third-party cloud storage have no extension breakdown.
@@ -47,7 +59,7 @@ If Storage Settings figures are supplied, the report shows them alongside its es
 - **Symlinks are not followed.** The scanner never lists a folder or reads app metadata through a symlink, so links cannot expose names from outside the scanned folders.
 - **Status output follows the same rules.** The progress line on stderr uses only labels that the report itself may contain.
 - **Running as root.** Under `sudo`, the scan describes the invoking user's home folder (from `SUDO_USER`) and hands the report files back to that user. Other users' home folders become readable but are still reported as one total.
-- **Reports are local.** The CLI writes `report.md` and `data.json` under `reports/` by default, and Git ignores that directory.
+- **Reports are local.** The CLI writes `report.md`, `data.json` (and `storage-by-origin.html` with `--by-origin`) under `reports/` by default, and Git ignores that directory.
 
 ## Limitations
 

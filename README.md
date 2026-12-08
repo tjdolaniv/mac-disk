@@ -14,6 +14,8 @@ It only reads; it never deletes anything.
 - macOS components (Siri, dictation, language data, ...) and Apple Intelligence models, plus `/private/var/db` by folder
 - Personal files by **extension only**
 - Candidates for reclaiming space
+- Optionally (`--by-origin`), a standalone HTML page estimating how much is macOS, apps, your
+  data and app caches, with the rules used
 
 ## Usage
 
@@ -32,6 +34,8 @@ python3 -m macdisk --read-settings                      # without sudo: root-onl
 python3 -m macdisk --apple reports/apple-figures.json   # Storage Settings figures typed into a file instead
 python3 -m pytest -q                                    # tests; they use a fake filesystem with decoy names
 ```
+
+Add `--by-origin` to either scan command to also write `storage-by-origin.html` (see "Output").
 
 While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
 and the area being scanned, using the same allowlisted labels as the report. Pass `--quiet`
@@ -71,6 +75,10 @@ folder holds:
 - `SUMMARY.md`: the disk at a glance and the comparison with Storage Settings
 - `comparison.csv`: each category, this scan vs. Storage Settings
 - `storage-settings-figures.json`: the Storage Settings figures, when supplied
+- `storage-by-origin.html`, with `--by-origin`: a standalone page (no scripts, nothing loaded
+  from the internet) that sorts the same measurements into macOS, apps and app data, your
+  data, and app caches, with the rule for each bucket and its largest locations. Open it in
+  any browser. See METHODOLOGY.md for the rules.
 - copies of this README and `METHODOLOGY.md`
 - **a shareable zip of all of the above**, named after the Mac's model and the run, for example
   `mac-storage-report-macbook-air-13-inch-m4-2025-2026-12-08-101500.zip`. If the model can't be
