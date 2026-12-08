@@ -208,13 +208,16 @@ class Collector:
             cat, kw = classify(name)
             self.emit(f"{self.disp(path)}/{name}", cat, m, key=name, **kw)
 
-    def aggregate(self, label: str, category: str, paths: list[Path]) -> None:
+    def aggregate(self, label: str, category: str, paths: list[Path],
+                  by_ext: bool | None = None) -> None:
         if not paths:
             return
+        if by_ext is None:
+            by_ext = category == "Documents"
         self.at(label)
         total = Measure()
         for p in paths:
-            total.add(self.w.measure(p, by_ext=category == "Documents"))
+            total.add(self.w.measure(p, by_ext=by_ext))
         self.emit(label, category, total)
 
     # ---------- applications ----------
@@ -269,14 +272,17 @@ class Collector:
             elif name == ".Trash":
                 self.emit_path(p, "Trash", reclaim="Empty the Trash.")
             elif name in DEV_DOT:
-                self.emit_path(p, "System Data", tags=["dev"],
+                # Storage Settings files hidden home items under Documents; they
+                # stay out of the by-type breakdown so caches don't swamp it.
+                self.emit_path(p, "Documents", by_ext=False, tags=["dev"],
                                reclaim=DOT_HINTS.get(name) if name in DEV_CACHE_DOT else None)
             elif name.startswith("."):
                 hidden.append(p)
             else:
                 other.append(p)
         self.aggregate(f"~/Other folders and files ({len(other)})", "Documents", other)
-        self.aggregate(f"~/Other hidden items ({len(hidden)})", "System Data", hidden)
+        self.aggregate(f"~/Other hidden items ({len(hidden)})", "Documents", hidden,
+                       by_ext=False)
 
     def scan_library(self, lib: Path) -> None:
         for e in sorted(_scan(lib), key=lambda e: e.name):
@@ -362,8 +368,7 @@ class Collector:
             elif name == "System":
                 # system assets downloaded onto the Data volume; Storage Settings
                 # counts these under macOS
-                self.emit_path(p, "macOS", by_ext=False,
-                               note="System assets on the Data volume (counted as macOS).")
+                self.scan_system(p)
             elif name == "Users":
                 self.scan_users(p)
             elif name == "Library":
@@ -378,15 +383,57 @@ class Collector:
                 self.at(f"/{name}")
                 skip = {"var"} if name == "private" else set()
                 if skip and (p / "var").is_dir() and not (p / "var").is_symlink():
-                    for sub, sm in self.w.children(p / "var").items():
+                    var = p / "var"
+                    db = var / "db"
+                    expand_db = db.is_dir() and not db.is_symlink()
+                    for sub, sm in self.w.children(var, skip={"db"} if expand_db else set()).items():
                         self.emit(f"/private/var/{sub or '(files)'}", "System Data", sm,
                                   note=VAR_NOTES.get(sub))
+                    if expand_db:
+                        self.at("/private/var/db")
+                        for sub, sm in self.w.children(db).items():
+                            self.emit(f"/private/var/db/{sub or '(files)'}", "System Data", sm,
+                                      note=DB_NOTES.get(sub),
+                                      tags=["ai"] if sub in AI_DB else [])
                 for n, m in self.w.children(p, skip=skip).items():
                     dev = (name, n) in {("opt", "homebrew"), ("usr", "local")}
                     self.emit(f"/{name}/{n or '(files)'}", "System Data", m,
                               tags=["dev"] if dev else [])
             else:
                 self.emit_path(p, "System Data")
+
+    def scan_system(self, system: Path) -> None:
+        """/System on the Data volume: one row per folder, with Library/AssetsV2
+        (downloadable OS components) split by asset family and the Apple
+        Intelligence model families combined into one row."""
+        lib, assets = system / "Library", system / "Library" / "AssetsV2"
+        expand_lib = lib.is_dir() and not lib.is_symlink()
+        expand_assets = expand_lib and assets.is_dir() and not assets.is_symlink()
+        self.at("/System")
+        for n, m in self.w.children(system, skip={"Library"} if expand_lib else set()).items():
+            self.emit(f"/System/{n or '(files)'}", "macOS", m)
+        if not expand_lib:
+            return
+        for n, m in self.w.children(lib, skip={"AssetsV2"} if expand_assets else set()).items():
+            self.emit(f"/System/Library/{n or '(files)'}", "macOS", m)
+        if not expand_assets:
+            return
+        self.at("/System/Library/AssetsV2")
+        ai = sorted(e.name for e in _scan(assets)
+                    if e.name.startswith(AI_ASSET_PREFIX) and e.is_dir(follow_symlinks=False))
+        for n, m in self.w.children(assets, skip=set(ai)).items():
+            self.emit(f"/System/Library/AssetsV2/{n or '(files)'}", "macOS", m,
+                      note=asset_note(n) if n else None)
+        if ai:
+            total = Measure()
+            for n in ai:
+                total.add(self.w.measure(assets / n))
+            note = "Apple Intelligence on-device models."
+            if total.unreadable:
+                note += (" Protected by System Integrity Protection: they can't be measured, "
+                         "even with Full Disk Access and sudo, so their space is in Unattributed.")
+            self.emit(f"/System/Library/AssetsV2/Apple Intelligence models ({len(ai)})",
+                      "macOS", total, tags=["ai"], note=note)
 
     def scan_users(self, users: Path) -> None:
         others = []
@@ -438,6 +485,80 @@ class Collector:
                     app["data_bytes"] += i["bytes"]
                     app["data_locations"].append(i["label"])
 
+
+AI_ASSET_PREFIX = "com_apple_MobileAsset_UAF_FM_"
+# Asset families in /System/Library/AssetsV2, matched on the name with the
+# com_apple_MobileAsset_ and UAF_ prefixes removed. First match wins.
+ASSET_NAMES = [
+    ("Siri_TextToSpeech", "Siri voices"),
+    ("Siri_Understanding", "Siri language understanding"),
+    ("Siri", "Siri"),
+    ("Speech_AutomaticSpeechRecognition", "Dictation (speech recognition)"),
+    ("TTSAXResourceModelAssets", "Spoken content voices (Accessibility)"),
+    ("VoiceServices", "Voices"),
+    ("VoiceTrigger", "\"Hey Siri\" detection"),
+    ("LinguisticData", "Language data (keyboard, autocorrect)"),
+    ("Photos_SpatialPhotos", "Photos spatial photos"),
+    ("PhotosCuratedMusic", "Photos Memories music"),
+    ("VCPMobileAssets", "Photos and video analysis"),
+    ("SpotlightResources", "Spotlight"),
+    ("SearchQueryUnderstanding", "Search query understanding"),
+    ("DictionaryServices", "Dictionaries"),
+    ("Translation", "Translation"),
+    ("Shortcuts", "Shortcuts"),
+    ("CoreSuggestions", "Siri Suggestions"),
+    ("ContextKit", "Siri Suggestions context"),
+    ("VideoAppsMusicAssets", "Clips / iMovie music"),
+    ("GameController", "Game controller database"),
+    ("PKITrustStore", "Certificate trust store"),
+    ("Font", "Downloadable fonts"),
+    ("GeoPolygonDataAssets", "Maps region data"),
+    ("phoneNumberResolver", "Phone number lookup data"),
+    ("RecoveryOSUpdateBrain", "Recovery update helper"),
+    ("SafariBackgroundImage", "Safari start page images"),
+]
+ASSET_DIR_NOTES = {
+    "PreinstalledAssetsV2": "Components that came preinstalled with macOS.",
+    "persisted": "Asset bookkeeping.", "history": "Asset bookkeeping.",
+    "manifests": "Asset bookkeeping.", "locks": "Asset bookkeeping.",
+    "analytics": "Asset bookkeeping.",
+}
+
+
+def asset_note(name: str) -> str | None:
+    if name in ASSET_DIR_NOTES:
+        return ASSET_DIR_NOTES[name]
+    short = name.removeprefix("com_apple_MobileAsset_").removeprefix("UAF_")
+    for key, label in ASSET_NAMES:
+        if short.startswith(key):
+            return label + "."
+    return None
+
+
+AI_DB = {"AppleIntelligencePlatform", "modelmanagerd"}
+DB_NOTES = {
+    "diagnostics": "Unified system log store; macOS rotates it.",
+    "uuidtext": "Lookup data for the system log.",
+    "Spotlight-V100": "Spotlight search index.",
+    "Spotlight": "Spotlight search index.",
+    "oah": "Rosetta translations of Intel apps.",
+    "KernelExtensionManagement": "Approved and staged kernel extensions.",
+    "receipts": "Installer package receipts.",
+    "powerlog": "Battery and energy history.",
+    "systemstats": "Performance and power statistics.",
+    "SystemPolicyConfiguration": "Gatekeeper and security policy.",
+    "biome": "On-device usage history for Siri and suggestions.",
+    "CoreDuet": "On-device usage history for Siri and suggestions.",
+    "knowledgegraphd": "On-device knowledge graph for Siri and suggestions.",
+    "AppleIntelligencePlatform": "Apple Intelligence state.",
+    "modelmanagerd": "Apple Intelligence model manager.",
+    "coreml": "Compiled machine-learning models.",
+    "caches": "System caches.",
+    "sysdiagnose": "Diagnostic reports.",
+    "DumpPanic": "Kernel panic dumps.",
+    "Wallpapers": "Wallpaper assets.",
+    "timezone": "Time zone data.",
+}
 
 VAR_NOTES = {
     "vm": "Swap and sleep image; managed by macOS.",
