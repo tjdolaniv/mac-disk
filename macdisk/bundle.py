@@ -16,6 +16,7 @@ from .report import _hardware_line, _table, category_totals, fmt_bytes, parse_si
 DOCS_DIR = Path(__file__).resolve().parent.parent
 DOC_FILES = ("METHODOLOGY.md", "README.md")
 FIGURES_FILE = "storage-settings-figures.json"
+ORIGIN_FILE = "storage-by-origin.html"
 
 FILE_DESCRIPTIONS = {
     "SUMMARY.md": "This page: the disk at a glance and the comparison with Storage Settings",
@@ -25,6 +26,8 @@ FILE_DESCRIPTIONS = {
                  "reclaim candidates",
     "data.json": "The raw scan data the report was rendered from",
     FIGURES_FILE: "The figures System Settings → General → Storage showed",
+    ORIGIN_FILE: "Storage by origin: how much is macOS, apps, your data and app caches, "
+                 "with the rules used (open in a browser)",
     "METHODOLOGY.md": "How sizes are measured, categories mapped and privacy protected, "
                       "with known limitations",
     "README.md": "The scanner project's README: purpose, privacy model, usage",

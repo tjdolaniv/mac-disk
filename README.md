@@ -13,6 +13,8 @@ A privacy-preserving report of where storage goes on a Mac, organised like
 - macOS components (Siri, dictation, language data, ...) and Apple Intelligence models, plus `/private/var/db` by folder
 - Personal files by **extension only**
 - Candidates for reclaiming space. It never deletes anything.
+- Optionally (`--by-origin`), a standalone HTML page estimating how much is macOS, apps, your
+  data and app caches, with the rules used
 
 ## Privacy model
 
@@ -64,7 +66,8 @@ folders only, so it doesn't double-count or attribute the rest of the volume to 
 - Reports are written to `reports/`, which is gitignored.
 - Each run's folder also holds a shareable zip, `mac-storage-report-<date-time>.zip`, with
   `SUMMARY.md` (disk at a glance and the comparison with Storage Settings), `comparison.csv`,
-  `report.md`, `data.json`, the Storage Settings figures when supplied, and this README and
+  `report.md`, `data.json`, the Storage Settings figures when supplied, the storage-by-origin
+  page with `--by-origin`, and this README and
   `METHODOLOGY.md`. Everything in it passes the same leak checks as the report.
 
 ## Usage
@@ -86,6 +89,11 @@ python3 -m pytest -q                     # tests use a fake filesystem with deco
 python3 -m macdisk --read-settings       # without sudo: root-only system folders are skipped
 python3 -m macdisk --apple reports/apple-figures.json   # figures typed into a file instead
 ```
+
+Add `--by-origin` to any of these to also write `storage-by-origin.html`: a standalone page
+(no scripts, nothing loaded from the internet) that sorts the same measurements into macOS,
+apps and app data, your data, and app caches, with the rule for each bucket and its largest
+locations. Open it in any browser. It is added to the zip too. See METHODOLOGY.md for the rules.
 
 While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
 and the area being scanned. Areas are shown with the same allowlisted labels the report uses.
