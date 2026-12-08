@@ -18,12 +18,19 @@ A privacy-preserving report of where storage goes on a Mac, organised like
   and the app-data folders in `~/Library`, which are named by app or bundle ID.
 - Documents, Desktop, Downloads, other home folders, other user accounts, and the contents of
   Photos, Mail, Messages and cloud drives appear as **totals only**.
-- iCloud (`~/Library/Mobile Documents`) shows one total per app container, named only when the
-  name is an iCloud container ID (`com~apple~…`, `iCloud~…`, `TEAMID~…`). Anything else there
-  is grouped as "Other items". Third-party cloud drives (`~/Library/CloudStorage`) are a single
-  total with no breakdown by file type.
+- iCloud (`~/Library/Mobile Documents`) and third-party cloud drives (`~/Library/CloudStorage`)
+  are each a single total, with no folder names and no breakdown by file type.
 - Symlinks are never followed, so a link such as `~/Applications → elsewhere` cannot expose
-  names from outside the scanned folders.
+  names from outside the scanned folders. This includes app bundles: an `Info.plist`,
+  `Contents` folder or `.app` that is a symlink is not read.
+- The scan path is passed to `osascript` as an argument, never as part of the script.
+
+## Scan scope
+
+By default the scan starts at the Data volume's root (`/System/Volumes/Data`). Volume
+figures (macOS, swap, and space no folder accounts for) are included only in that case.
+With `--root` pointing at a subfolder or another volume, the report shows measured
+folders only, so it doesn't double-count or attribute the rest of the volume to the scan.
 - The username, home path, computer names and email addresses are redacted from all output.
 - A final guard refuses to write the report if a name from a personal folder appears as a path
   segment in any output field built from the filesystem (`cli.find_leaks`). A separate check

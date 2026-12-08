@@ -43,24 +43,24 @@ def category_totals(result: dict) -> dict:
         tot[i["category"]] += i["bytes"]
     disk = result.get("disk") or {}
     volumes = disk.get("volumes", [])
+    # Volume figures are added only when the scan walked a Data volume from its
+    # mount root. For any other root (a subfolder, the System volume) adding
+    # them would double-count or attribute the rest of the volume to the scan.
+    scanned = [v for v in volumes if v.get("scanned") and v["role"] == "Data"]
+    if len(scanned) != 1:
+        return dict(tot), {}
     vols = defaultdict(int)
     for v in volumes:
         vols[v["role"]] += v["bytes"]
-    extra = {}
-    if volumes:
-        tot["macOS"] += vols["System"] + vols["Preboot"]
-        extra = {
-            "System Data (measured files)": tot["System Data"],
-            "VM volume (swap)": vols["VM"],
-            "Recovery/Update volumes": vols["Recovery"] + vols["Update"],
-        }
-        # Only reconcile against the volume the scan actually walked; without
-        # it, an "unattributed" figure would be meaningless (or negative).
-        scanned = [v for v in volumes if v.get("scanned")]
-        if len(scanned) == 1:
-            measured = sum(i["bytes"] for i in result["items"])
-            extra["Unattributed on scanned volume"] = scanned[0]["bytes"] - measured
-        tot["System Data"] = sum(extra.values())
+    measured = sum(i["bytes"] for i in result["items"])
+    tot["macOS"] += vols["System"] + vols["Preboot"]
+    extra = {
+        "System Data (measured files)": tot["System Data"],
+        "VM volume (swap)": vols["VM"],
+        "Recovery/Update volumes": vols["Recovery"] + vols["Update"],
+        "Unattributed on scanned volume": scanned[0]["bytes"] - measured,
+    }
+    tot["System Data"] = sum(extra.values())
     return dict(tot), extra
 
 
@@ -112,14 +112,13 @@ def render(result: dict, apple: dict | None = None) -> str:
     if sysdata:
         L += ["**What makes up System Data here:**", ""]
         L += _table(["Component", "Size"], [[k, fmt_bytes(v)] for k, v in sysdata.items()])
-        if "Unattributed on scanned volume" in sysdata:
-            L += ["", "*Unattributed* is space in use on the scanned volume that this scan could "
-                      "not assign to a folder: local snapshots, purgeable space, APFS metadata, and "
-                      "folders that could not be read. It can be negative when cloned files are "
-                      "counted twice.", ""]
-        else:
-            L += ["", "The scanned volume could not be identified, so space that no folder "
-                      "accounts for is not included.", ""]
+        L += ["", "*Unattributed* is space in use on the scanned volume that this scan could "
+                  "not assign to a folder: local snapshots, purgeable space, APFS metadata, and "
+                  "folders that could not be read. It can be negative when cloned files are "
+                  "counted twice.", ""]
+    elif disk:
+        L += ["The scan did not start at a Data volume's root, so volume figures (macOS, "
+              "swap, and space no folder accounts for) are not included in these totals.", ""]
 
     # ---- per-category detail ----
     L += ["## Details by category", ""]

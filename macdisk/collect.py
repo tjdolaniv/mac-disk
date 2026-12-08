@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import plistlib
-import re
+import stat
 from collections import defaultdict
 from pathlib import Path
 
@@ -60,8 +60,6 @@ XCODE_RECLAIM = {
 DEV_RECLAIM = {
     "CoreSimulator": "Run `xcrun simctl delete unavailable` and remove unused runtimes.",
 }
-# iCloud container IDs: com~apple~X, iCloud~bundle~id, or TEAMID~bundle~id.
-ICLOUD_CONTAINER_RE = re.compile(r"^(com~apple~|iCloud~|[A-Z0-9]{10}~)[A-Za-z0-9._~-]+$")
 TOTAL_ONLY_HOME = {"Documents": "Documents", "Desktop": "Documents",
                    "Downloads": "Documents", "Public": "Documents"}
 
@@ -96,13 +94,27 @@ def _scan(path: Path) -> list:
         return []
 
 
-def read_app(app: Path) -> dict:
-    info = {}
+def _real_dir(path: Path) -> bool:
+    """A directory that is not a symlink."""
     try:
-        with open(app / "Contents" / "Info.plist", "rb") as f:
-            info = plistlib.load(f)
-    except Exception:
-        pass
+        return stat.S_ISDIR(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def read_app(app: Path) -> dict:
+    """Read an app's Info.plist without following any symlink in the bundle:
+    the .app, its Contents, Info.plist and _MASReceipt must all be real."""
+    info = {}
+    contents = app / "Contents"
+    inside = _real_dir(app) and _real_dir(contents)
+    if inside:
+        try:
+            fd = os.open(contents / "Info.plist", os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as f:
+                info = plistlib.load(f)
+        except Exception:
+            pass
     if not isinstance(info, dict):
         info = {}
     bundle_id = info.get("CFBundleIdentifier")
@@ -111,7 +123,7 @@ def read_app(app: Path) -> dict:
         "name": app.name[:-4],
         "bundle_id": bundle_id if isinstance(bundle_id, str) else "",
         "version": str(version) if isinstance(version, (str, int, float)) else "",
-        "source": "App Store" if (app / "Contents" / "_MASReceipt").exists() else "Other",
+        "source": "App Store" if inside and _real_dir(contents / "_MASReceipt") else "Other",
     }
 
 
@@ -254,17 +266,8 @@ class Collector:
         self.aggregate("~/Library/(files)", "System Data", loose)
 
     def _mobile_documents(self, p: Path) -> None:
-        other, n_other = Measure(), 0
-        for name, m in self.w.children(p).items():
-            if name is None:
-                self.emit(f"{self.disp(p)}/(files)", "iCloud Drive", m)
-            elif ICLOUD_CONTAINER_RE.match(name):
-                self.emit(f"{self.disp(p)}/{name}", "iCloud Drive", m, key=name)
-            else:
-                other.add(m)
-                n_other += 1
-        if n_other:
-            self.emit(f"{self.disp(p)}/Other items ({n_other})", "iCloud Drive", other)
+        # Totals only: a container-shaped name can still carry private text.
+        self.emit_path(p, "iCloud Drive", by_ext=False)
 
     def _containers(self, p: Path) -> None:
         def classify(n):
@@ -355,7 +358,7 @@ class Collector:
         # apps first so container bundle IDs can be matched
         for apps_dir in (self.root / "Applications", self.home / "Applications"):
             for e in _scan(apps_dir):
-                if e.name.endswith(".app"):
+                if e.name.endswith(".app") and e.is_dir(follow_symlinks=False):
                     self.bundle_ids.add(read_app(Path(e.path))["bundle_id"])
         self.scan_root()
         self.join_app_data()

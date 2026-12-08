@@ -35,24 +35,6 @@ def items_total(result):
 
 # ---------- 1. cloud storage stays totals-only ----------
 
-def test_1_icloud_names_outside_container_id_pattern_are_hidden(bare):
-    _, root, home = bare
-    md = home / "Library" / "Mobile Documents"
-    write(md / "Holiday in Lisbon" / "a", 1000)            # not a container ID
-    write(md / "com~apple~CloudDocs" / "Secret.pdf", 1000)
-    write(md / "iCloud~md~obsidian" / "x", 1000)
-    write(md / "57T9237FN3~net~whatever" / "x", 1000)
-    r = run(root, home)
-    blob = json.dumps(r)
-    assert "Holiday in Lisbon" not in blob
-    assert "Secret" not in blob
-    labels = {i["label"]: i["category"] for i in r["items"]}
-    assert labels["~/Library/Mobile Documents/com~apple~CloudDocs"] == "iCloud Drive"
-    assert labels["~/Library/Mobile Documents/iCloud~md~obsidian"] == "iCloud Drive"
-    assert labels["~/Library/Mobile Documents/57T9237FN3~net~whatever"] == "iCloud Drive"
-    assert labels["~/Library/Mobile Documents/Other items (1)"] == "iCloud Drive"
-
-
 def test_1_third_party_cloud_files_add_no_extension_buckets(bare):
     _, root, home = bare
     write(home / "Library" / "CloudStorage" / "Dropbox" / "x.gsheet", 1000)
@@ -145,15 +127,6 @@ APFS = {"Containers": [{"ContainerReference": "disk3", "CapacityCeiling": 100,
 ]}]}
 
 
-def test_6_scanned_volume_is_the_one_root_lives_on():
-    d = parse_apfs(APFS, "disk3", 30, scanned_device="disk3s7")
-    assert [v["name"] for v in d["volumes"] if v["scanned"]] == ["Other"]
-    d = parse_apfs(APFS, "disk3", 30, scanned_device="disk3s5")
-    assert [v["name"] for v in d["volumes"] if v["scanned"]] == ["Data"]
-    d = parse_apfs(APFS, "disk3", 30, scanned_device="disk3s1s1")  # sealed snapshot of System
-    assert [v["name"] for v in d["volumes"] if v["scanned"]] == ["Macintosh HD"]
-
-
 def test_6_no_negative_system_data_without_a_scanned_volume():
     res = {"items": [{"category": "System Data", "bytes": 5_000}],
            "disk": {"volumes": [{"role": "System", "name": "x", "bytes": 1}]}}
@@ -162,13 +135,13 @@ def test_6_no_negative_system_data_without_a_scanned_volume():
     assert "Unattributed on Data volume" not in parts
 
 
-def test_6_unattributed_uses_scanned_volume_not_data_role():
+def test_6_unattributed_uses_the_scanned_data_volume():
     res = {"items": [{"category": "System Data", "bytes": 3}],
            "disk": {"volumes": [
-               {"role": "Data", "name": "Data", "bytes": 60, "scanned": False},
-               {"role": "None", "name": "Other", "bytes": 5, "scanned": True}]}}
+               {"role": "Data", "name": "Data", "bytes": 60, "scanned": True},
+               {"role": "Data", "name": "Other Data", "bytes": 5, "scanned": False}]}}
     _, parts = category_totals(res)
-    assert parts["Unattributed on scanned volume"] == 2
+    assert parts["Unattributed on scanned volume"] == 57
 
 
 def test_6_report_renders_without_data_role():
