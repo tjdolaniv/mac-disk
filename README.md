@@ -38,10 +38,12 @@ Intelligence models, the Spotlight index and the Rosetta cache, are protected by
 Integrity Protection and can't be read even then. To include the rest:
 
 ```bash
-cd mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json
+cd mac-disk && sudo "$(command -v python3)" -m macdisk --read-settings
 ```
 
 - `sudo` resets `PATH`, so the full path to `python3` is passed in.
+- `--read-settings` still reads the Storage window as you, not as root. To use a figures file
+  instead, pass `--apple reports/apple-figures.json`.
 - The scan still describes *your* home folder (from `SUDO_USER`), and the report files are
   handed back to you, not left owned by root.
 - Root doesn't bypass macOS privacy controls: Terminal still needs Full Disk Access. Folders
@@ -67,9 +69,22 @@ folders only, so it doesn't double-count or attribute the rest of the volume to 
 
 ## Usage
 
+The most complete report: run as root, read the Storage Settings figures from the window,
+and write the shareable zip. Your terminal needs Full Disk Access and the Accessibility
+permission described below.
+
+```bash
+cd mac-disk && sudo "$(command -v python3)" -m macdisk --read-settings
+```
+
+The last line printed shows where the report and the zip were written (`reports/<date-time>/`).
+
+Other ways to run it:
+
 ```bash
 python3 -m pytest -q                     # tests use a fake filesystem with decoy names
-python3 -m macdisk --apple reports/apple-figures.json
+python3 -m macdisk --read-settings       # without sudo: root-only system folders are skipped
+python3 -m macdisk --apple reports/apple-figures.json   # figures typed into a file instead
 ```
 
 While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
@@ -97,4 +112,4 @@ and the file fills any gaps.
 
 Give the app running the scan **Full Disk Access** (System Settings → Privacy & Security)
 for complete numbers. Without it, protected folders are counted as unreadable.
-No `sudo` is required.
+`sudo` is optional; it adds the root-only system folders (see "Running as root").
