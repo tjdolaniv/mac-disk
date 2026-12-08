@@ -83,7 +83,17 @@ class Walker:
                 m.unreadable += 1
                 continue
             with it:
-                for e in it:
+                while True:
+                    # Listing can fail part-way (e.g. a cloud file provider
+                    # timing out): keep what was listed, count the folder as
+                    # unreadable and move on.
+                    try:
+                        e = next(it)
+                    except StopIteration:
+                        break
+                    except OSError:
+                        m.unreadable += 1
+                        break
                     try:
                         st = e.stat(follow_symlinks=False)
                     except OSError:
