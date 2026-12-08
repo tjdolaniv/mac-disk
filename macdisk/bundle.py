@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import zipfile
 from pathlib import Path
 
@@ -121,9 +122,26 @@ def summary_md(result: dict, apple: dict | None, files: list[str]) -> str:
     return "\n".join(L)
 
 
-def write_zip(run_dir: Path, files: list[str]) -> Path:
-    """Zip the named files from run_dir under a top folder named like the zip."""
-    name = f"mac-storage-report-{run_dir.name}"
+MODEL_SLUG_MAX = 40
+
+
+def model_slug(hw: dict | None) -> str:
+    """File-name-safe form of the Mac's model: 'MacBook Air (13-inch, M3, 2024)'
+    -> 'macbook-air-13-inch-m3-2024'. Falls back to the model identifier
+    ('Mac16,10' -> 'mac16-10'); empty if neither is known."""
+    hw = hw or {}
+    for raw in (hw.get("model"), hw.get("model_id")):
+        slug = re.sub(r"[^a-z0-9]+", "-", str(raw or "").lower()).strip("-")
+        if slug:
+            return slug[:MODEL_SLUG_MAX].rstrip("-")
+    return ""
+
+
+def write_zip(run_dir: Path, files: list[str], hardware: dict | None = None) -> Path:
+    """Zip the named files from run_dir under a top folder named like the zip:
+    mac-storage-report-<model>-<date-time>, or without <model> if unknown."""
+    slug = model_slug(hardware)
+    name = "-".join(x for x in ("mac-storage-report", slug, run_dir.name) if x)
     path = run_dir / f"{name}.zip"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:

@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> Path:
     for d in bundle.DOC_FILES:
         if d in files:
             (out / d).write_text((bundle.DOCS_DIR / d).read_text())
-    zip_path = bundle.write_zip(out, files)
+    zip_path = bundle.write_zip(out, files, hardware=result["meta"].get("hardware"))
     hand_back(Path(a.out), out)
     if prog:
         prog.finish(f"Report written; shareable zip: {zip_path}")
