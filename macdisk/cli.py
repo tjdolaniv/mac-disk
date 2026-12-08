@@ -6,12 +6,14 @@ import datetime as dt
 import json
 import os
 import platform
+import pwd
 import subprocess
 import sys
 from pathlib import Path
 
 from . import disk as disk_mod
 from .collect import collect, personal_names
+from .progress import Progress
 from .redact import LeakError, Redactor
 from .report import render
 
@@ -64,16 +66,36 @@ def find_leaks(result: dict, home: Path) -> set[str]:
     return (personal_names(home) & seen) - exempt
 
 
+def default_home() -> Path:
+    """The invoking user's home, also when run with sudo (HOME may be root's)."""
+    user = os.environ.get("SUDO_USER")
+    if os.geteuid() == 0 and user and user != "root":
+        return Path(pwd.getpwnam(user).pw_dir)
+    return Path.home()
+
+
+def hand_back(base: Path, out: Path) -> None:
+    """Under sudo, give the report folder and files back to the invoking user."""
+    uid, gid = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
+    if os.geteuid() != 0 or not uid or not gid:
+        return
+    paths = [base, out] + sorted(out.iterdir())
+    for p in paths:
+        if os.path.exists(p):
+            os.chown(p, int(uid), int(gid))
+
+
 def main(argv: list[str] | None = None) -> Path:
     p = argparse.ArgumentParser(prog="macdisk", description=__doc__)
     p.add_argument("--root", default="/System/Volumes/Data", help="Data volume root")
-    p.add_argument("--home", default=str(Path.home()))
+    p.add_argument("--home", default=None, help="home folder (default: yours, even under sudo)")
     p.add_argument("--out", default="reports")
     p.add_argument("--apple", help="JSON of figures from System Settings > Storage")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
+    p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
 
-    home = Path(a.home)
+    home = Path(a.home) if a.home else default_home()
     root = Path(a.root)
     # home as seen from the Data volume root (e.g. /System/Volumes/Data/Users/me)
     walk_home = root / home.relative_to("/") if not str(home).startswith(str(root)) else home
@@ -82,9 +104,17 @@ def main(argv: list[str] | None = None) -> Path:
 
     r = Redactor(home=str(home), user=home.name,
                  hostnames=[] if a.no_disk else _hostnames())
-    result = collect(root=root, home=walk_home, redactor=r)
+    prog = None if a.quiet else Progress()
+    if prog:
+        prog.message("Scanning. This can take several minutes; "
+                     "Ctrl+C stops without writing anything.")
+    result = collect(root=root, home=walk_home, redactor=r, progress=prog)
     if not a.no_disk:
+        if prog:
+            prog.step("Reading volume information")
         result["disk"] = r.scrub(disk_mod.gather(str(root)))
+    if prog:
+        prog.step("Checking the output for personal names")
     result["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                       "macos": platform.mac_ver()[0],
                       "full_disk_access": _full_disk_access(walk_home)}
@@ -103,6 +133,9 @@ def main(argv: list[str] | None = None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     (out / "data.json").write_text(data)
     (out / "report.md").write_text(md)
+    hand_back(Path(a.out), out)
+    if prog:
+        prog.finish("Report written")
     return out / "report.md"
 
 

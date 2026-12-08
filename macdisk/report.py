@@ -59,6 +59,7 @@ def category_totals(result: dict) -> dict:
         "VM volume (swap)": vols["VM"],
         "Recovery/Update volumes": vols["Recovery"] + vols["Update"],
         "Unattributed on scanned volume": scanned[0]["bytes"] - measured,
+        "Purgeable (Storage Settings leaves this out)": -disk.get("purgeable", 0),
     }
     tot["System Data"] = sum(extra.values())
     return dict(tot), extra
@@ -115,7 +116,8 @@ def render(result: dict, apple: dict | None = None) -> str:
         L += ["", "*Unattributed* is space in use on the scanned volume that this scan could "
                   "not assign to a folder: local snapshots, purgeable space, APFS metadata, and "
                   "folders that could not be read. It can be negative when cloned files are "
-                  "counted twice.", ""]
+                  "counted twice. Purgeable space is then taken off, because Storage Settings "
+                  "leaves it out of its \"used\" figure.", ""]
     elif disk:
         L += ["The scan did not start at a Data volume's root, so volume figures (macOS, "
               "swap, and space no folder accounts for) are not included in these totals.", ""]
@@ -197,7 +199,7 @@ def render(result: dict, apple: dict | None = None) -> str:
 def _notes(i: dict) -> str:
     parts = []
     if i.get("note"):
-        parts.append(i["note"])
+        parts.append(i["note"].rstrip("."))
     if i.get("unreadable"):
         parts.append(f"{i['unreadable']:,} unreadable")
     if i.get("reclaim"):

@@ -44,8 +44,19 @@ class Measure:
 
 
 class Walker:
-    def __init__(self) -> None:
+    def __init__(self, on_progress=None, every: int = 2000) -> None:
         self._seen: set[tuple[int, int]] = set()
+        self.on_progress = on_progress
+        self.every = every
+        self.files_seen = 0
+        self.bytes_seen = 0
+
+    def _count(self, nbytes: int) -> None:
+        """Cumulative totals across the whole scan, for status output."""
+        self.files_seen += 1
+        self.bytes_seen += nbytes
+        if self.on_progress and self.files_seen % self.every == 0:
+            self.on_progress(self.files_seen, self.bytes_seen)
 
     def _file_bytes(self, st: os.stat_result) -> int:
         if st.st_nlink > 1 and not stat.S_ISDIR(st.st_mode):
@@ -69,6 +80,7 @@ class Walker:
         if not stat.S_ISDIR(top.st_mode):
             m.bytes += self._file_bytes(top)
             m.files += 1
+            self._count(m.bytes)
             if by_ext:
                 m.by_ext[safe_ext(path.name)] += m.bytes
             return m
@@ -83,7 +95,17 @@ class Walker:
                 m.unreadable += 1
                 continue
             with it:
-                for e in it:
+                while True:
+                    # Listing can fail part-way (e.g. a cloud file provider
+                    # timing out): keep what was listed, count the folder as
+                    # unreadable and move on.
+                    try:
+                        e = next(it)
+                    except StopIteration:
+                        break
+                    except OSError:
+                        m.unreadable += 1
+                        break
                     try:
                         st = e.stat(follow_symlinks=False)
                     except OSError:
@@ -98,8 +120,11 @@ class Walker:
                         b = self._file_bytes(st)
                         m.bytes += b
                         m.files += 1
+                        self._count(b)
                         if by_ext:
                             m.by_ext[safe_ext(e.name)] += b
+        if self.on_progress:
+            self.on_progress(self.files_seen, self.bytes_seen)
         return m
 
     def children(self, path: Path, by_ext: bool = False, skip=frozenset()) -> dict:

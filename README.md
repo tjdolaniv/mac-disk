@@ -25,6 +25,22 @@ A privacy-preserving report of where storage goes on a Mac, organised like
   `Contents` folder or `.app` that is a symlink is not read.
 - The scan path is passed to `osascript` as an argument, never as part of the script.
 
+## Running as root
+
+Some system folders (`/private/var/db`, parts of `/private/var/folders`, other users' homes)
+can only be read as root. To include them:
+
+```bash
+cd ~/github/mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json
+```
+
+- `sudo` resets `PATH`, so the full path to `python3` is passed in.
+- The scan still describes *your* home folder (from `SUDO_USER`), and the report files are
+  handed back to you, not left owned by root.
+- Root doesn't bypass macOS privacy controls: Terminal still needs Full Disk Access. Folders
+  protected by System Integrity Protection stay unreadable even as root.
+- Other users' homes are still reported only as one total ("Other user accounts").
+
 ## Scan scope
 
 By default the scan starts at the Data volume's root (`/System/Volumes/Data`). Volume
@@ -44,6 +60,11 @@ folders only, so it doesn't double-count or attribute the rest of the volume to 
 python3 -m pytest -q                     # tests use a fake filesystem with decoy names
 python3 -m macdisk --apple reports/apple-figures.json
 ```
+
+While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
+and the area being scanned. Areas are shown with the same allowlisted labels the report uses.
+Pass `--quiet` to turn it off. A full scan can take several minutes. Ctrl+C stops it
+without writing anything.
 
 Copy `apple-figures.example.json` to `reports/apple-figures.json` and fill it in from
 Storage Settings to get the "Storage Settings shows" column.
