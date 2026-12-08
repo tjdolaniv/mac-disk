@@ -4,6 +4,8 @@ import io
 import json
 import zipfile
 
+import pytest
+
 from macdisk import cli
 from macdisk.bundle import comparison_csv, summary_md
 
@@ -117,3 +119,60 @@ def test_zip_contains_no_personal_names(fake_root, fake_home, tmp_path):
         assert USER not in text
         for d in DECOYS:
             assert d not in text, f"{d} leaked in {n}"
+
+
+# ---------- device model in the zip name ----------
+
+from macdisk.bundle import model_slug, write_zip
+
+
+@pytest.mark.parametrize("hw,slug", [
+    ({"model": "MacBook Air (13-inch, M3, 2024)", "model_id": "Mac15,12"},
+     "macbook-air-13-inch-m3-2024"),
+    ({"model": "Mac mini (2024)"}, "mac-mini-2024"),
+    ({"model_id": "Mac16,10"}, "mac16-10"),               # no marketing name
+    ({"model": "  ---  ", "model_id": "Mac16,10"}, "mac16-10"),
+    ({}, ""),
+    ({"model": "MacBook Pro (16-inch, Nov 2023) " + "x" * 80}, None),  # capped
+])
+def test_model_slug(hw, slug):
+    s = model_slug(hw)
+    if slug is None:
+        assert 0 < len(s) <= 40 and not s.endswith("-") and s.startswith("macbook-pro")
+    else:
+        assert s == slug
+
+
+def _run_dir(tmp_path):
+    d = tmp_path / "2026-12-08-101500"
+    d.mkdir()
+    (d / "report.md").write_text("x")
+    return d
+
+
+def test_zip_and_top_folder_are_named_with_the_model(tmp_path):
+    d = _run_dir(tmp_path)
+    path = write_zip(d, ["report.md"], hardware={"model": "Mac mini (2024)"})
+    assert path.name == "mac-storage-report-mac-mini-2024-2026-12-08-101500.zip"
+    assert zipfile.ZipFile(path).namelist() == [
+        "mac-storage-report-mac-mini-2024-2026-12-08-101500/report.md"]
+
+
+def test_zip_name_without_hardware_is_unchanged(tmp_path):
+    d = _run_dir(tmp_path)
+    assert write_zip(d, ["report.md"]).name == "mac-storage-report-2026-12-08-101500.zip"
+
+
+def test_cli_names_the_zip_with_the_scanned_mac(fake_root, fake_home, tmp_path, monkeypatch):
+    from macdisk import cli
+    monkeypatch.setattr(cli.machine, "gather",
+                        lambda: {"model": "MacBook Air (13-inch, M3, 2024)", "chip": "Apple M3"})
+    monkeypatch.setattr(cli.disk_mod, "gather", lambda root: {
+        "container_size": 100, "free": 10, "available": 30, "purgeable": 20,
+        "used_as_shown": 70, "volumes": [], "snapshots": {"count": 0}})
+    monkeypatch.setattr(cli, "_hostnames", lambda: [])
+    path = cli.main(["--root", str(fake_root), "--home", str(fake_home),
+                     "--out", str(tmp_path / "r"), "--quiet"])
+    zips = [p.name for p in path.parent.glob("*.zip")]
+    assert len(zips) == 1
+    assert zips[0].startswith("mac-storage-report-macbook-air-13-inch-m3-2024-")
