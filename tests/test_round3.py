@@ -115,3 +115,44 @@ def test_hand_back_does_nothing_without_sudo(monkeypatch, tmp_path):
     monkeypatch.setattr(cli.os, "geteuid", lambda: 501)
     monkeypatch.setattr(cli.os, "chown", lambda *a: pytest.fail("chown called"))
     cli.hand_back(tmp_path, tmp_path)
+
+
+# ---------- special files in app bundles ----------
+
+def _read_app_in_child(app, timeout=5):
+    """Run read_app in a child process so a hang fails the test instead of the suite."""
+    import subprocess
+    import sys
+    code = ("import sys, json; from pathlib import Path; "
+            "from macdisk.collect import read_app; "
+            "print(json.dumps(read_app(Path(sys.argv[1]))))")
+    return subprocess.run([sys.executable, "-c", code, str(app)], capture_output=True,
+                          text=True, timeout=timeout, cwd=Path(__file__).parent.parent)
+
+
+@pytest.mark.parametrize("kind", ["fifo", "dir"])
+def test_non_regular_info_plist_is_skipped_without_hanging(tmp_path, kind):
+    import json
+    import os
+    contents = tmp_path / "Odd.app" / "Contents"
+    contents.mkdir(parents=True)
+    plist = contents / "Info.plist"
+    os.mkfifo(plist) if kind == "fifo" else plist.mkdir()
+    r = _read_app_in_child(tmp_path / "Odd.app")
+    info = json.loads(r.stdout)
+    assert info["bundle_id"] == "" and info["name"] == "Odd"
+
+
+def test_scan_with_fifo_info_plist_completes(fake_root, fake_home, tmp_path):
+    import os
+    import subprocess
+    import sys
+    contents = fake_root / "Applications" / "Pipe.app" / "Contents"
+    contents.mkdir(parents=True)
+    os.mkfifo(contents / "Info.plist")
+    r = subprocess.run([sys.executable, "-m", "macdisk", "--root", str(fake_root),
+                        "--home", str(fake_home), "--out", str(tmp_path / "out"),
+                        "--no-disk", "--quiet"],
+                       capture_output=True, text=True, timeout=30,
+                       cwd=Path(__file__).parent.parent)
+    assert r.returncode == 0, r.stderr[-500:]

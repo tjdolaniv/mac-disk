@@ -24,7 +24,7 @@ def parse_size(s) -> int:
     if not m:
         raise ValueError(f"unrecognised size: {s!r}")
     mult = {"tb": 1e12, "gb": 1e9, "mb": 1e6, "kb": 1e3}.get(m.group(2).lower(), 1)
-    return int(float(m.group(1)) * mult)
+    return round(float(m.group(1)) * mult)
 
 
 def _table(headers, rows) -> list[str]:
