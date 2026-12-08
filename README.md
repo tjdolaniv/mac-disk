@@ -128,3 +128,7 @@ folders only, so it doesn't double-count or attribute the rest of the volume to 
   (`Redactor.assert_clean`).
 
 See `METHODOLOGY.md` for how sizes are measured and mapped, and for known limitations.
+
+## License
+
+[0BSD](LICENSE): use, copy, change and share it for any purpose, with no conditions.
