@@ -1,0 +1,6 @@
+# Generated reports contain machine-specific data; never commit them
+reports/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store

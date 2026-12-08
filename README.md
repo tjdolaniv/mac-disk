@@ -1,0 +1,53 @@
+# mac-disk
+
+A privacy-preserving report of where storage goes on a Mac, organised like
+**System Settings → General → Storage**, with a focus on macOS and app state.
+
+## What it reports
+
+- Disk capacity, used, free, purgeable space, local Time Machine snapshots and APFS volumes
+- Totals per Storage Settings category (Applications, Developer, Documents, Photos, System Data, ...), compared with the figures Storage Settings shows
+- Each installed app with its size, plus its data in `~/Library` (Containers, Caches, Application Support)
+- Developer footprint (Xcode, simulators, Homebrew, package caches), wherever macOS files it
+- Personal files by **extension only**
+- Candidates for reclaiming space. It never deletes anything.
+
+## Privacy model
+
+- Names are emitted only for allowlisted locations: system folders, `/Applications`,
+  and the app-data folders in `~/Library`, which are named by app or bundle ID.
+- Documents, Desktop, Downloads, other home folders, other user accounts, and the contents of
+  Photos, Mail, Messages and cloud drives appear as **totals only**.
+- iCloud (`~/Library/Mobile Documents`) and third-party cloud drives (`~/Library/CloudStorage`)
+  are each a single total, with no folder names and no breakdown by file type.
+- Symlinks are never followed, so a link such as `~/Applications → elsewhere` cannot expose
+  names from outside the scanned folders. This includes app bundles: an `Info.plist`,
+  `Contents` folder or `.app` that is a symlink is not read.
+- The scan path is passed to `osascript` as an argument, never as part of the script.
+
+## Scan scope
+
+By default the scan starts at the Data volume's root (`/System/Volumes/Data`). Volume
+figures (macOS, swap, and space no folder accounts for) are included only in that case.
+With `--root` pointing at a subfolder or another volume, the report shows measured
+folders only, so it doesn't double-count or attribute the rest of the volume to the scan.
+- The username, home path, computer names and email addresses are redacted from all output.
+- A final guard refuses to write the report if a name from a personal folder appears as a path
+  segment in any output field built from the filesystem (`cli.find_leaks`). A separate check
+  scans the whole output for the username, computer names and email addresses
+  (`Redactor.assert_clean`).
+- Reports are written to `reports/`, which is gitignored.
+
+## Usage
+
+```bash
+python3 -m pytest -q                     # tests use a fake filesystem with decoy names
+python3 -m macdisk --apple reports/apple-figures.json
+```
+
+Copy `apple-figures.example.json` to `reports/apple-figures.json` and fill it in from
+Storage Settings to get the "Storage Settings shows" column.
+
+Give the app running the scan **Full Disk Access** (System Settings → Privacy & Security)
+for complete numbers. Without it, protected folders are counted as unreadable.
+No `sudo` is required.
