@@ -45,6 +45,11 @@ python3 -m pytest -q                     # tests use a fake filesystem with deco
 python3 -m macdisk --apple reports/apple-figures.json
 ```
 
+While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
+and the area being scanned. Areas are shown with the same allowlisted labels the report uses.
+Pass `--quiet` to turn it off. A full scan can take several minutes. Ctrl+C stops it
+without writing anything.
+
 Copy `apple-figures.example.json` to `reports/apple-figures.json` and fill it in from
 Storage Settings to get the "Storage Settings shows" column.
 

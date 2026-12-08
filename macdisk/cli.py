@@ -12,6 +12,7 @@ from pathlib import Path
 
 from . import disk as disk_mod
 from .collect import collect, personal_names
+from .progress import Progress
 from .redact import LeakError, Redactor
 from .report import render
 
@@ -71,6 +72,7 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--out", default="reports")
     p.add_argument("--apple", help="JSON of figures from System Settings > Storage")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
+    p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
 
     home = Path(a.home)
@@ -82,9 +84,17 @@ def main(argv: list[str] | None = None) -> Path:
 
     r = Redactor(home=str(home), user=home.name,
                  hostnames=[] if a.no_disk else _hostnames())
-    result = collect(root=root, home=walk_home, redactor=r)
+    prog = None if a.quiet else Progress()
+    if prog:
+        prog.message("Scanning. This can take several minutes; "
+                     "Ctrl+C stops without writing anything.")
+    result = collect(root=root, home=walk_home, redactor=r, progress=prog)
     if not a.no_disk:
+        if prog:
+            prog.step("Reading volume information")
         result["disk"] = r.scrub(disk_mod.gather(str(root)))
+    if prog:
+        prog.step("Checking the output for personal names")
     result["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                       "macos": platform.mac_ver()[0],
                       "full_disk_access": _full_disk_access(walk_home)}
@@ -103,6 +113,8 @@ def main(argv: list[str] | None = None) -> Path:
     out.mkdir(parents=True, exist_ok=True)
     (out / "data.json").write_text(data)
     (out / "report.md").write_text(md)
+    if prog:
+        prog.finish("Report written")
     return out / "report.md"
 
 
