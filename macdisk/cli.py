@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 from . import disk as disk_mod
+from . import bundle, machine
+from . import settings
 from .collect import collect, personal_names
 from .progress import Progress
 from .redact import LeakError, Redactor
@@ -91,6 +93,9 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--home", default=None, help="home folder (default: yours, even under sudo)")
     p.add_argument("--out", default="reports")
     p.add_argument("--apple", help="JSON of figures from System Settings > Storage")
+    p.add_argument("--read-settings", action="store_true",
+                   help="read the figures from System Settings > Storage (needs "
+                        "Accessibility permission for your terminal); --apple fills any gaps")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
     p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
@@ -118,9 +123,29 @@ def main(argv: list[str] | None = None) -> Path:
     result["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                       "macos": platform.mac_ver()[0],
                       "full_disk_access": _full_disk_access(walk_home)}
+    if not a.no_disk:
+        result["meta"]["hardware"] = machine.gather()
     apple = json.loads(Path(a.apple).read_text()) if a.apple else None
+    read_figures = None
+    if a.read_settings:
+        if prog:
+            prog.step("Reading System Settings > Storage")
+        try:
+            read_figures = settings.read()
+        except settings.SettingsReadError as e:
+            print(f"macdisk: couldn't read Storage Settings: {e}"
+                  + (" Using the --apple file instead." if a.apple else ""), file=sys.stderr)
+        else:
+            apple = {**(apple or {}), **read_figures}
     md = render(result, apple=apple)
     data = json.dumps(result, indent=1, ensure_ascii=False)
+    figures = {k: v for k, v in (apple or {}).items() if v is not None}
+    files = ["SUMMARY.md", "comparison.csv", "report.md", "data.json"]
+    if figures:
+        files.append(bundle.FIGURES_FILE)
+    files += [d for d in bundle.DOC_FILES if (bundle.DOCS_DIR / d).is_file()]
+    summary = bundle.summary_md(result, apple, files)
+    comparison = bundle.comparison_csv(result, apple)
 
     # Final guard: nothing personal may be written.
     leaks = find_leaks(result, walk_home)
@@ -128,14 +153,24 @@ def main(argv: list[str] | None = None) -> Path:
         raise LeakError(f"{len(leaks)} personal name(s) reached the output; nothing written")
     r.assert_clean(md)   # username, home path, computer names, emails
     r.assert_clean(data)
+    r.assert_clean(summary)
+    r.assert_clean(comparison)
 
     out = Path(a.out) / dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)
     (out / "data.json").write_text(data)
     (out / "report.md").write_text(md)
+    (out / "SUMMARY.md").write_text(summary)
+    (out / "comparison.csv").write_text(comparison)
+    if figures:
+        (out / bundle.FIGURES_FILE).write_text(json.dumps(figures, indent=1) + "\n")
+    for d in bundle.DOC_FILES:
+        if d in files:
+            (out / d).write_text((bundle.DOCS_DIR / d).read_text())
+    zip_path = bundle.write_zip(out, files)
     hand_back(Path(a.out), out)
     if prog:
-        prog.finish("Report written")
+        prog.finish(f"Report written; shareable zip: {zip_path}")
     return out / "report.md"
 
 

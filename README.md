@@ -5,6 +5,7 @@ A privacy-preserving report of where storage goes on a Mac, organised like
 
 ## What it reports
 
+- The Mac's model, chip, core count and memory
 - Disk capacity, used, free, purgeable space, local Time Machine snapshots and APFS volumes
 - Totals per Storage Settings category (Applications, Developer, Documents, Photos, System Data, ...), compared with the figures Storage Settings shows
 - Each installed app with its size, plus its data in `~/Library` (Containers, Caches, Application Support)
@@ -25,6 +26,8 @@ A privacy-preserving report of where storage goes on a Mac, organised like
   names from outside the scanned folders. This includes app bundles: an `Info.plist`,
   `Contents` folder or `.app` that is a symlink is not read.
 - The scan path is passed to `osascript` as an argument, never as part of the script.
+- Hardware details are limited to model, chip, cores and memory. The serial number, hardware
+  UUID and part number are never read into the output.
 
 ## Running as root
 
@@ -35,10 +38,12 @@ Intelligence models, the Spotlight index and the Rosetta cache, are protected by
 Integrity Protection and can't be read even then. To include the rest:
 
 ```bash
-cd mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json
+cd mac-disk && sudo "$(command -v python3)" -m macdisk --read-settings
 ```
 
 - `sudo` resets `PATH`, so the full path to `python3` is passed in.
+- `--read-settings` still reads the Storage window as you, not as root. To use a figures file
+  instead, pass `--apple reports/apple-figures.json`.
 - The scan still describes *your* home folder (from `SUDO_USER`), and the report files are
   handed back to you, not left owned by root.
 - Root doesn't bypass macOS privacy controls: Terminal still needs Full Disk Access. Folders
@@ -57,12 +62,29 @@ folders only, so it doesn't double-count or attribute the rest of the volume to 
   scans the whole output for the username, computer names and email addresses
   (`Redactor.assert_clean`).
 - Reports are written to `reports/`, which is gitignored.
+- Each run's folder also holds a shareable zip, `mac-storage-report-<date-time>.zip`, with
+  `SUMMARY.md` (disk at a glance and the comparison with Storage Settings), `comparison.csv`,
+  `report.md`, `data.json`, the Storage Settings figures when supplied, and this README and
+  `METHODOLOGY.md`. Everything in it passes the same leak checks as the report.
 
 ## Usage
 
+The most complete report: run as root, read the Storage Settings figures from the window,
+and write the shareable zip. Your terminal needs Full Disk Access and the Accessibility
+permission described below.
+
+```bash
+cd mac-disk && sudo "$(command -v python3)" -m macdisk --read-settings
+```
+
+The last line printed shows where the report and the zip were written (`reports/<date-time>/`).
+
+Other ways to run it:
+
 ```bash
 python3 -m pytest -q                     # tests use a fake filesystem with decoy names
-python3 -m macdisk --apple reports/apple-figures.json
+python3 -m macdisk --read-settings       # without sudo: root-only system folders are skipped
+python3 -m macdisk --apple reports/apple-figures.json   # figures typed into a file instead
 ```
 
 While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
@@ -70,9 +92,24 @@ and the area being scanned. Areas are shown with the same allowlisted labels the
 Pass `--quiet` to turn it off. A full scan can take several minutes. Ctrl+C stops it
 without writing anything.
 
-Copy `apple-figures.example.json` to `reports/apple-figures.json` and fill it in from
-Storage Settings to get the "Storage Settings shows" column.
+For the "Storage Settings shows" column, either let the scan read the figures itself:
+
+```bash
+python3 -m macdisk --read-settings
+```
+
+This opens System Settings → General → Storage, waits for it to finish calculating
+(up to 4 minutes), and reads each category's size from the window with the macOS
+Accessibility API. Your terminal app needs permission to control the computer: System Settings →
+Privacy & Security → **Accessibility** (called **Device Control and Data Access** on newer
+macOS). Add the terminal with **+**, then quit and reopen it. Only category names and sizes are kept, and they are saved as
+`storage-settings-figures.json` next to the report. It works with English-language System Settings;
+if it fails, the scan carries on and says why.
+
+Or copy `apple-figures.example.json` to `reports/apple-figures.json`, fill it in by hand,
+and pass it with `--apple`. With both options, figures read from the window take precedence
+and the file fills any gaps.
 
 Give the app running the scan **Full Disk Access** (System Settings → Privacy & Security)
 for complete numbers. Without it, protected folders are counted as unreadable.
-No `sudo` is required.
+`sudo` is optional; it adds the root-only system folders (see "Running as root").
