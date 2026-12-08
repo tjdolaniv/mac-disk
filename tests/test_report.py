@@ -56,3 +56,10 @@ def test_report_contains_no_decoys(result):
     for d in DECOYS:
         assert d not in md
     assert USER not in md
+
+
+def test_parse_size_rounds_instead_of_truncating():
+    from macdisk.report import parse_size
+    assert parse_size("2.05 GB") == 2_050_000_000
+    assert parse_size("54.76 GB") == 54_760_000_000
+    assert parse_size("25.4 MB") == 25_400_000

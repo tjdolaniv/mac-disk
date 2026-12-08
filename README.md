@@ -31,7 +31,7 @@ Some system folders (`/private/var/db`, parts of `/private/var/folders`, other u
 can only be read as root. To include them:
 
 ```bash
-cd ~/github/mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json
+cd mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json
 ```
 
 - `sudo` resets `PATH`, so the full path to `python3` is passed in.
