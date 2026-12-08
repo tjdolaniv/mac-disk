@@ -25,6 +25,22 @@ A privacy-preserving report of where storage goes on a Mac, organised like
   `Contents` folder or `.app` that is a symlink is not read.
 - The scan path is passed to `osascript` as an argument, never as part of the script.
 
+## Running as root
+
+Some system folders (`/private/var/db`, parts of `/private/var/folders`, other users' homes)
+can only be read as root. To include them:
+
+```bash
+cd ~/github/mac-disk && sudo "$(command -v python3)" -m macdisk --apple reports/apple-figures.json
+```
+
+- `sudo` resets `PATH`, so the full path to `python3` is passed in.
+- The scan still describes *your* home folder (from `SUDO_USER`), and the report files are
+  handed back to you, not left owned by root.
+- Root doesn't bypass macOS privacy controls: Terminal still needs Full Disk Access. Folders
+  protected by System Integrity Protection stay unreadable even as root.
+- Other users' homes are still reported only as one total ("Other user accounts").
+
 ## Scan scope
 
 By default the scan starts at the Data volume's root (`/System/Volumes/Data`). Volume

@@ -97,7 +97,7 @@ def scanned(d):
 
 
 def test_3_data_mount_root_is_reconciled():
-    d = parse_apfs(APFS, "disk3", 300, scanned_device="disk3s5")
+    d = parse_apfs(APFS, "disk3", 100, scanned_device="disk3s5")  # nothing purgeable
     assert scanned(d) == ["Data"]
     res = {"items": [{"category": "System Data", "bytes": 40},
                      {"category": "Documents", "bytes": 500}], "disk": d}

@@ -51,6 +51,32 @@ DEV_CACHES = {"Homebrew", "pip", "pypoetry", "Yarn", "CocoaPods", "org.swift.swi
               "com.apple.dt.Xcode", "go-build", "ms-playwright", "node-gyp", "JetBrains",
               "typescript", "uv", "pnpm", "deno", "electron", "electron-builder",
               "Google/AndroidStudio", "com.microsoft.VSCode.ShipIt", "Cypress"}
+# Apple's own caches: macOS manages these; don't suggest clearing them.
+APPLE_CACHES = {"SiriTTS", "GeoServices", "CloudKit", "FamilyCircle", "PassKit", "Maps",
+                "AMSDataMigratorTool", "AssetCache", "storeassetd", "Metadata"}
+CACHE_HINTS = {
+    "Homebrew": "Run `brew cleanup`.",
+    "pip": "Run `pip cache purge`.",
+    "pypoetry": "Run `poetry cache clear --all .`.",
+    "Yarn": "Run `yarn cache clean`.",
+    "CocoaPods": "Run `pod cache clean --all`.",
+    "pnpm": "Run `pnpm store prune`.",
+    "uv": "Run `uv cache clean`.",
+    "go-build": "Run `go clean -cache`.",
+}
+DOT_HINTS = {
+    ".npm": "Run `npm cache clean --force`.",
+    ".cache": "Shared by many tools; check which tool owns the large subfolders before clearing.",
+    ".gradle": "Delete `~/.gradle/caches` while no Gradle build is running.",
+    ".m2": "Maven downloads; delete `~/.m2/repository` to re-download on next build.",
+    ".pnpm-store": "Run `pnpm store prune`.",
+    ".yarn": "Run `yarn cache clean`.",
+    ".bun": "Run `bun pm cache rm`.",
+    ".cocoapods": "Run `pod cache clean --all`.",
+    ".pub-cache": "Run `dart pub cache clean`.",
+    ".nuget": "Run `dotnet nuget locals all --clear`.",
+}
+GENERIC_CACHE = "Cache; apps recreate it. Clear while the app is quit."
 XCODE_RECLAIM = {
     "DerivedData": "Build products; safe to delete, Xcode rebuilds as needed.",
     "iOS DeviceSupport": "Symbols for devices you've connected; delete old OS versions.",
@@ -240,8 +266,7 @@ class Collector:
                 self.emit_path(p, "Trash", reclaim="Empty the Trash.")
             elif name in DEV_DOT:
                 self.emit_path(p, "System Data", tags=["dev"],
-                               reclaim="Package/tool cache; safe to clear with the tool's own clean command."
-                               if name in DEV_CACHE_DOT else None)
+                               reclaim=DOT_HINTS.get(name) if name in DEV_CACHE_DOT else None)
             elif name.startswith("."):
                 hidden.append(p)
             else:
@@ -307,8 +332,9 @@ class Collector:
     def _caches(self, p: Path) -> None:
         def classify(n):
             dev = n in DEV_CACHES
-            return "System Data", {"tags": ["dev"] if dev else [],
-                                   "reclaim": "Cache; apps recreate it. Clear while the app is quit."}
+            apple = _is_apple(n) or n in APPLE_CACHES
+            reclaim = None if apple else CACHE_HINTS.get(n, GENERIC_CACHE)
+            return "System Data", {"tags": ["dev"] if dev else [], "reclaim": reclaim}
         self.emit_children(p, classify)
 
     def _developer(self, p: Path) -> None:
@@ -329,6 +355,11 @@ class Collector:
                 self.emit_path(p, "System Data", by_ext=False)
             elif name == "Applications":
                 self.scan_apps(p)
+            elif name == "System":
+                # system assets downloaded onto the Data volume; Storage Settings
+                # counts these under macOS
+                self.emit_path(p, "macOS", by_ext=False,
+                               note="System assets on the Data volume (counted as macOS).")
             elif name == "Users":
                 self.scan_users(p)
             elif name == "Library":
