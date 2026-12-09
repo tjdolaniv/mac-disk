@@ -16,6 +16,18 @@ It only reads; it never deletes anything.
 - Candidates for reclaiming space
 - Optionally (`--by-origin`), a standalone HTML page estimating how much is macOS, apps, your
   data and app caches, with the rules used
+- Separately (`--memory`), a memory report: Activity Monitor's Memory figures sampled over a
+  minute or two, memory pressure, swapping, and which apps use the most memory
+
+## Requirements
+
+Nothing to install with `pip`: it uses only the Python standard library and tools built into
+macOS (`diskutil`, `tmutil`, `df`, `vm_stat`, `sysctl`, `system_profiler`, `osascript`).
+
+It needs Python 3.9 or later. The `python3` that comes with macOS (3.9) works. On a freshly
+installed Mac, the first time you run `python3` macOS offers to install the **Command Line
+Developer Tools**, which include it; accept, wait for the install, then run the command again.
+The tests also need `pytest` (`python3 -m pip install --user pytest`).
 
 ## Usage
 
@@ -37,10 +49,48 @@ python3 -m pytest -q                                    # tests; they use a fake
 
 Add `--by-origin` to either scan command to also write `storage-by-origin.html` (see "Output").
 
+### Memory report
+
+`--memory` samples memory instead of scanning the disk, and writes its own report and zip:
+
+```bash
+sudo "$(command -v python3)" -m macdisk --memory                     # 90 seconds, a sample every 5 s
+python3 -m macdisk --memory --duration 120 --interval 10              # without sudo: system processes are left out
+```
+
+A good routine is to run `--memory` while the Mac is doing its usual work, then run the disk
+scan. Each run writes its own folder and zip.
+
+Without `sudo`, only your own processes can be read (about two thirds of them); the report
+says how many were left out. Programs that live in your home folder, in temporary folders or on
+other volumes are grouped without names, because their names can be personal; known developer
+toolchains under the home folder (`~/.rustup`, `~/.cargo`, `~/.nvm`, ...) keep their names.
+
 While it runs, a status line on stderr shows elapsed time, files and bytes scanned so far,
 and the area being scanned, using the same allowlisted labels as the report. Pass `--quiet`
 to turn it off. A full scan can take several minutes; Ctrl+C stops it without writing anything.
 The last line printed shows where the report and the zip were written.
+
+### Running on another Mac (USB key)
+
+Copy everything needed onto a USB key (or any folder) with:
+
+```bash
+python3 -m macdisk --make-kit /Volumes/YOUR-KEY
+```
+
+This writes a `mac-disk` folder on the key with the `macdisk` package, the docs, `HOW TO
+RUN.txt` and `Run Mac Report.command`. Tests, caches and your own reports are not copied. The
+folder must already exist, so a mistyped path fails instead of writing to your startup disk.
+Running it again updates the kit and keeps any reports already on the key.
+
+On the other Mac, open the key's `mac-disk` folder and double-click `Run Mac Report.command`.
+It asks for the password (Ctrl+C at the prompt runs without `sudo`), samples memory for 90
+seconds, then scans the disk with `--read-settings`. Both reports and their zips are written to
+`reports/` on the key. If Python isn't installed yet, the script starts the Command Line
+Developer Tools install and asks you to run it again afterwards. Give Terminal the permissions
+below on that Mac first for complete numbers. Keys formatted FAT or ExFAT work; files on them
+have no owner, so the reports aren't handed back to a user there.
 
 ### Permissions
 
@@ -83,6 +133,10 @@ folder holds:
 - **a shareable zip of all of the above**, named after the Mac's model and the run, for example
   `mac-storage-report-macbook-air-13-inch-m4-2025-2026-12-08-101500.zip`. If the model can't be
   read, the model part is left out.
+
+A `--memory` run folder holds `memory-report.md`, `memory.json` (the averages, ranges and
+per-app figures), copies of this README and `METHODOLOGY.md`, and a zip named
+`mac-memory-report-<model>-<date-time>.zip`.
 
 Everything written passes the same leak checks as the report (see "Privacy model").
 

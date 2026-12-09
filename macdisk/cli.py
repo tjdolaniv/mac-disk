@@ -15,6 +15,7 @@ from . import disk as disk_mod
 from . import bundle, machine, origin
 from . import settings
 from .collect import collect, personal_names
+from . import kit, memory
 from .progress import Progress
 from .redact import LeakError, Redactor
 from .report import render
@@ -84,7 +85,49 @@ def hand_back(base: Path, out: Path) -> None:
     paths = [base, out] + sorted(out.iterdir())
     for p in paths:
         if os.path.exists(p):
-            os.chown(p, int(uid), int(gid))
+            try:
+                os.chown(p, int(uid), int(gid))
+            except OSError:
+                pass  # e.g. FAT/ExFAT USB keys, which have no file owners
+
+
+def run_memory(a, home: Path, r: Redactor, prog) -> Path:
+    """Sample memory for a.duration seconds and write memory-report.md,
+    memory.json and a zip. The disk is not scanned."""
+    if prog:
+        prog.message(f"Sampling memory for {a.duration:g} seconds, every {a.interval:g} s. "
+                     "Ctrl+C stops without writing anything.")
+    samples = memory.sample(a.duration, a.interval, str(home), progress=prog)
+    leaks = personal_names(home) & memory.home_labels(samples)
+    if leaks:
+        raise LeakError(f"{len(leaks)} personal name(s) reached the output; nothing written")
+    summary = memory.summarize(samples)
+    summary["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+                       "macos": platform.mac_ver()[0], "interval": a.interval,
+                       "root": os.geteuid() == 0}
+    if not a.no_disk:
+        summary["meta"]["hardware"] = machine.gather()
+    summary = r.scrub(summary)
+    md = memory.render(summary)
+    data = json.dumps(summary, indent=1, ensure_ascii=False)
+    r.assert_clean(md)
+    r.assert_clean(data)
+
+    out = Path(a.out) / dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "memory-report.md").write_text(md)
+    (out / "memory.json").write_text(data)
+    files = ["memory-report.md", "memory.json"]
+    for d in bundle.DOC_FILES:
+        if (bundle.DOCS_DIR / d).is_file():
+            (out / d).write_text((bundle.DOCS_DIR / d).read_text())
+            files.append(d)
+    zip_path = bundle.write_zip(out, files, hardware=summary["meta"].get("hardware"),
+                                prefix="mac-memory-report")
+    hand_back(Path(a.out), out)
+    if prog:
+        prog.finish(f"Memory report written; shareable zip: {zip_path}")
+    return out / "memory-report.md"
 
 
 def main(argv: list[str] | None = None) -> Path:
@@ -99,9 +142,25 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--by-origin", action="store_true",
                    help="also write storage-by-origin.html: a standalone page estimating how "
                         "much is macOS, apps, your data and app caches")
+    p.add_argument("--memory", action="store_true",
+                   help="sample memory instead of scanning the disk, and write a memory "
+                        "report and zip")
+    p.add_argument("--duration", type=float, default=90,
+                   help="with --memory: seconds to sample for (default 90)")
+    p.add_argument("--interval", type=float, default=5,
+                   help="with --memory: seconds between samples (default 5)")
+    p.add_argument("--make-kit", metavar="FOLDER",
+                   help="copy everything needed to run the reports on another Mac into "
+                        "FOLDER/mac-disk (e.g. a USB key), with a script to double-click")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
     p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
+    if a.make_kit:
+        folder = kit.make_kit(Path(a.make_kit))
+        if not a.quiet:
+            print(f"Kit written to {folder}. On the other Mac, double-click "
+                  f"\"{kit.RUN_SCRIPT}\" in that folder.", file=sys.stderr)
+        return folder
 
     home = Path(a.home) if a.home else default_home()
     root = Path(a.root)
@@ -113,6 +172,8 @@ def main(argv: list[str] | None = None) -> Path:
     r = Redactor(home=str(home), user=home.name,
                  hostnames=[] if a.no_disk else _hostnames())
     prog = None if a.quiet else Progress()
+    if a.memory:
+        return run_memory(a, home, r, prog)
     if prog:
         prog.message("Scanning. This can take several minutes; "
                      "Ctrl+C stops without writing anything.")

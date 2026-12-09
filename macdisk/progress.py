@@ -72,9 +72,21 @@ class Progress:
                          or self.clock() - self.last_draw >= self.interval):
             self._draw()
 
+    def status(self, text: str) -> None:
+        """A free-form status line (used while sampling memory)."""
+        if self.tty:
+            width = shutil.get_terminal_size((100, 20)).columns
+            line = f"[{_elapsed(self.clock() - self.start)}] {text}"
+            if len(line) > width - 1:
+                line = line[: width - 2] + "…"
+            self._write("\r\x1b[K" + line)
+            self.drawn = True
+        else:
+            self._write(f"  {text}\n")
+
     def step(self, text: str) -> None:
         self.message(f"{text}…")
 
     def finish(self, text: str) -> None:
-        self.message(f"{text} [{_elapsed(self.clock() - self.start)}] "
-                     f"({self.files:,} files, {fmt_bytes(self.bytes)})")
+        counts = f" ({self.files:,} files, {fmt_bytes(self.bytes)})" if self.files else ""
+        self.message(f"{text} [{_elapsed(self.clock() - self.start)}]{counts}")
