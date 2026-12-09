@@ -12,7 +12,7 @@ import re
 import zipfile
 from pathlib import Path
 
-from .report import _hardware_line, _table, category_totals, fmt_bytes, parse_size
+from .report import _hardware_line, _table, category_totals, fmt_bytes, parse_size, sudo_word
 
 DOCS_DIR = Path(__file__).resolve().parent.parent
 DOC_FILES = ("METHODOLOGY.md", "README.md")
@@ -73,7 +73,8 @@ def summary_md(result: dict, apple: dict | None, files: list[str]) -> str:
           "**System Settings → General → Storage**."
           + (f" Scanned {meta['generated']}." if meta.get("generated") else "")
           + (f" Full Disk Access: {meta['full_disk_access']}." if meta.get("full_disk_access")
-             else ""), ""]
+             else "")
+          + f" Run with sudo: {sudo_word(meta)}.", ""]
     if hw:
         L += [hw, ""]
     L += ["Personal files are reported only as totals and by file extension. No document "

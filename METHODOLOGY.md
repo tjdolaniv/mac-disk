@@ -69,7 +69,7 @@ Executables in the home folder (other than known toolchain folders such as `~/.r
 - **Hardware details are limited.** The report header shows the Mac's model name and identifier (such as `Mac16,10`), chip, core count and memory, read from `system_profiler` and `ioreg`. The serial number, hardware UUID, provisioning UDID and part number are never read into the output.
 - **Symlinks are not followed.** The scanner never lists a folder or reads app metadata through a symlink, so links cannot expose names from outside the scanned folders.
 - **Status output follows the same rules.** The progress line on stderr uses only labels that the report itself may contain.
-- **Running as root.** Under `sudo`, the scan describes the invoking user's home folder (from `SUDO_USER`) and hands the report files back to that user. Other users' home folders become readable but are still reported as one total.
+- **Running as root.** Under `sudo`, the scan describes the invoking user's home folder (from `SUDO_USER`) and hands the report files back to that user. Each report records whether it ran as root (`meta.root`), so coverage can be compared between scans. Other users' home folders become readable but are still reported as one total.
 - **Reports are local.** The CLI writes `report.md`, `data.json` (and `storage-by-origin.html` with `--by-origin`) under `reports/` by default, and Git ignores that directory.
 
 ## Limitations

@@ -84,6 +84,25 @@ RUN.txt` and `Run Mac Report.command`. Tests, caches and your own reports are no
 folder must already exist, so a mistyped path fails instead of writing to your startup disk.
 Running it again updates the kit and keeps any reports already on the key.
 
+#### Macs without Python or internet
+
+A Mac without the Command Line Developer Tools has no working `python3`, and installing them
+needs internet. For such a Mac, put a portable Python on the key: download the Apple Silicon
+`install_only` build from [python-build-standalone](https://github.com/astral-sh/python-build-standalone/releases)
+(a file named like `cpython-3.13.<n>+<date>-aarch64-apple-darwin-install_only.tar.gz`, about
+23 MB) and pass it with `--python`:
+
+```bash
+python3 -m macdisk --make-kit /Volumes/YOUR-KEY --python ~/Downloads/cpython-3.13.18+20261208-aarch64-apple-darwin-install_only.tar.gz
+```
+
+It is unpacked into `mac-disk/python` on the key: about 60 MB in some 1,700 files, which can take 200 MB or more on an ExFAT key, because each small file takes a whole allocation block. Symlinks are copied as files,
+because FAT and ExFAT keys can't hold them, and the "downloaded from the internet" flag isn't
+copied, so Gatekeeper doesn't stop it. Remaking the kit without `--python` keeps the Python
+already on the key. The run script uses this Python on Apple Silicon Macs; on an Intel Mac it
+says so and uses the Mac's own Python instead. If there's no Python at all, it says what to do
+and stops.
+
 On the other Mac, open the key's `mac-disk` folder and double-click `Run Mac Report.command`.
 It asks for the password (Ctrl+C at the prompt runs without `sudo`), samples memory for 90
 seconds, then scans the disk with `--read-settings`. Both reports and their zips are written to
@@ -143,7 +162,9 @@ Everything written passes the same leak checks as the report (see "Privacy model
 ## Running as root
 
 Some system folders (`/private/var/db`, parts of `/private/var/folders`, other users' homes)
-can only be read as root. `sudo` is optional; it adds them.
+can only be read as root. `sudo` is optional; it adds them. Each report records whether it ran
+as root ("Run with sudo: yes/no" in `report.md`, `SUMMARY.md` and the by-origin page, and
+`meta.root` in `data.json`); reports made before this was recorded say "unknown".
 
 - `sudo` resets `PATH`, so the commands above pass in the full path to `python3`.
 - The scan still describes *your* home folder (from `SUDO_USER`), and the report files are
