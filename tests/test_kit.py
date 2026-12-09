@@ -4,6 +4,7 @@ import os
 import stat
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -97,15 +98,17 @@ def test_hand_back_tolerates_volumes_without_owners(tmp_path, monkeypatch):
 
 
 # ---------- a portable Python on the key ----------
+# The key holds the Python build as one archive (python.tar.gz); the run script
+# unpacks it into a temporary folder on the Mac it runs on, and removes it after.
 
 FAKE_PY = """#!/bin/bash
-echo "bundled $*" >> "$LOG"
+echo "bundled $0 $*" >> "$LOG"
 """
 
 
-def fake_python(tmp_path, tarball=False):
-    """A stand-in for an unpacked python-build-standalone build: python/bin/python3
-    is a symlink to python3.13, as in the real thing."""
+def fake_python(tmp_path, tarball=True):
+    """A stand-in for a python-build-standalone build: python/bin/python3 is a
+    symlink to python3.13, as in the real thing."""
     root = tmp_path / "pbs"
     b = root / "python" / "bin"
     b.mkdir(parents=True)
@@ -123,24 +126,48 @@ def fake_python(tmp_path, tarball=False):
     return t
 
 
-@pytest.mark.parametrize("tarball", [False, True])
-def test_kit_includes_python_from_folder_or_tarball(tmp_path, tarball):
-    dest = tmp_path / "key"
-    dest.mkdir()
-    folder = kit.make_kit(dest, python=fake_python(tmp_path, tarball))
-    py = folder / "python" / "bin" / "python3"
-    assert py.is_file() and not py.is_symlink()      # FAT/ExFAT keys can't hold symlinks
-    assert os.access(py, os.X_OK)
-    assert (folder / "python" / "lib" / "python3.13" / "os.py").is_file()
+def members(archive):
+    import tarfile
+    with tarfile.open(archive) as z:
+        return {m.name: m for m in z.getmembers()}
+
+
+def key(tmp_path):
+    d = tmp_path / "key"
+    d.mkdir()
+    return d
+
+
+@pytest.mark.parametrize("tarball", [True, False])
+def test_kit_holds_python_as_one_archive(tmp_path, tarball):
+    folder = kit.make_kit(key(tmp_path), python=fake_python(tmp_path, tarball))
+    archive = folder / kit.PY_ARCHIVE
+    assert archive.is_file()
+    assert not (folder / "python").exists()
+    m = members(archive)
+    assert m["python/bin/python3"].issym()            # unpacked on the Mac, so links survive
+    assert "python/lib/python3.13/os.py" in m
+
+
+def test_a_downloaded_archive_is_copied_as_is(tmp_path):
+    src = fake_python(tmp_path)
+    folder = kit.make_kit(key(tmp_path), python=src)
+    assert (folder / kit.PY_ARCHIVE).read_bytes() == src.read_bytes()
 
 
 def test_python_must_look_like_a_python_build(tmp_path):
+    import tarfile
     (tmp_path / "notpython").mkdir()
     with pytest.raises(ValueError):
         kit.make_kit(tmp_path, python=tmp_path / "notpython")
+    t = tmp_path / "other.tar.gz"
+    with tarfile.open(t, "w:gz") as z:
+        z.add(tmp_path / "notpython", arcname="python")
+    with pytest.raises(ValueError):
+        kit.make_kit(tmp_path, python=t)
 
 
-def test_tarball_entries_cannot_escape(tmp_path):
+def test_unsafe_archives_are_refused(tmp_path):
     import io
     import tarfile
     t = tmp_path / "evil.tar.gz"
@@ -149,27 +176,39 @@ def test_tarball_entries_cannot_escape(tmp_path):
         info = tarfile.TarInfo("python/../../escaped")
         info.size = len(data)
         z.addfile(info, io.BytesIO(data))
-    dest = tmp_path / "key"
-    dest.mkdir()
+    dest = key(tmp_path)
     with pytest.raises(ValueError):
         kit.make_kit(dest, python=t)
-    assert not (tmp_path / "escaped").exists()
+    assert not (dest / "mac-disk" / kit.PY_ARCHIVE).exists()
 
 
-def test_remaking_without_python_keeps_the_bundled_one(tmp_path):
-    dest = tmp_path / "key"
-    dest.mkdir()
+def test_remaking_without_python_keeps_the_archive(tmp_path):
+    dest = key(tmp_path)
     kit.make_kit(dest, python=fake_python(tmp_path))
     folder = kit.make_kit(dest)
-    assert (folder / "python" / "bin" / "python3").is_file()
+    assert (folder / kit.PY_ARCHIVE).is_file()
 
 
-def test_make_kit_option_passes_python(tmp_path):
-    dest = tmp_path / "key"
-    dest.mkdir()
-    folder = cli.main(["--make-kit", str(dest), "--python", str(fake_python(tmp_path)),
-                       "--quiet"])
-    assert (folder / "python" / "bin" / "python3").is_file()
+def test_unpacked_python_from_an_older_kit_is_removed(tmp_path):
+    dest = key(tmp_path)
+    old = dest / "mac-disk" / "python" / "bin"
+    old.mkdir(parents=True)
+    (old / "python3").write_text("old")
+    folder = kit.make_kit(dest, python=fake_python(tmp_path))
+    assert not (folder / "python").exists()
+
+
+def test_make_kit_reports_progress(tmp_path):
+    said = []
+    kit.make_kit(key(tmp_path), python=fake_python(tmp_path), say=said.append)
+    text = " ".join(said)
+    assert "Python" in text and "macdisk" in text
+
+
+def test_make_kit_option_passes_python_and_prints_progress(tmp_path, capsys):
+    folder = cli.main(["--make-kit", str(key(tmp_path)), "--python", str(fake_python(tmp_path))])
+    assert (folder / kit.PY_ARCHIVE).is_file()
+    assert "Python" in capsys.readouterr().err
 
 
 # ---------- which Python the run script uses ----------
@@ -187,33 +226,36 @@ def run_script(tmp_path, folder, arch="arm64", clt=True, system_python=True):
         "open": "exit 0",
     }
     if system_python:
-        scripts["python3"] = 'echo "system $*" >> "$LOG"'
+        scripts["python3"] = 'echo "system $0 $*" >> "$LOG"'
     for name, body in scripts.items():
         (stubs / name).write_text(f"#!/bin/bash\n{body}\n")
         (stubs / name).chmod(0o755)
     # Without the developer tools, /usr/bin/python3 is only a placeholder; the
     # script must decide by xcode-select, not by whether python3 is on PATH.
-    env = {"PATH": f"{stubs}:/bin:/usr/bin", "LOG": str(log), "HOME": str(tmp_path)}
+    env = {"PATH": f"{stubs}:/bin:/usr/bin", "LOG": str(log), "HOME": str(tmp_path),
+           "TMPDIR": str(tmp_path / "machine-tmp")}
+    (tmp_path / "machine-tmp").mkdir(exist_ok=True)
     out = subprocess.run(["/bin/bash", str(folder / kit.RUN_SCRIPT)], input="\n\n\n",
                          env=env, capture_output=True, text=True, timeout=30)
     calls = log.read_text().splitlines() if log.exists() else []
     return out.returncode, out.stdout + out.stderr, calls
 
 
-def test_run_script_prefers_the_bundled_python_on_apple_silicon(tmp_path):
-    dest = tmp_path / "key"
-    dest.mkdir()
-    folder = kit.make_kit(dest, python=fake_python(tmp_path))
+def test_run_script_unpacks_the_bundled_python_and_cleans_up(tmp_path):
+    folder = kit.make_kit(key(tmp_path), python=fake_python(tmp_path))
     code, text, calls = run_script(tmp_path, folder, clt=False, system_python=False)
     assert code == 0, text
     assert [c.split()[0] for c in calls] == ["bundled", "bundled"]
     assert "--memory" in calls[0] and "--read-settings" in calls[1]
+    assert all(" -B " in c for c in calls)            # no cache files on the key, even under sudo
+    used = calls[0].split()[1]
+    assert not used.startswith(str(folder))            # ran from the Mac's disk, not the key
+    assert not Path(used).exists()                     # and the temporary copy is gone
+    assert not list((tmp_path / "machine-tmp").iterdir())
 
 
 def test_run_script_uses_the_macs_python_on_intel(tmp_path):
-    dest = tmp_path / "key"
-    dest.mkdir()
-    folder = kit.make_kit(dest, python=fake_python(tmp_path))
+    folder = kit.make_kit(key(tmp_path), python=fake_python(tmp_path))
     code, text, calls = run_script(tmp_path, folder, arch="x86_64")
     assert code == 0, text
     assert [c.split()[0] for c in calls] == ["system", "system"]

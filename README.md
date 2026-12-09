@@ -96,12 +96,18 @@ needs internet. For such a Mac, put a portable Python on the key: download the A
 python3 -m macdisk --make-kit /Volumes/YOUR-KEY --python ~/Downloads/cpython-3.13.18+20261208-aarch64-apple-darwin-install_only.tar.gz
 ```
 
-It is unpacked into `mac-disk/python` on the key: about 60 MB in some 1,700 files, which can take 200 MB or more on an ExFAT key, because each small file takes a whole allocation block. Symlinks are copied as files,
-because FAT and ExFAT keys can't hold them, and the "downloaded from the internet" flag isn't
-copied, so Gatekeeper doesn't stop it. Remaking the kit without `--python` keeps the Python
-already on the key. The run script uses this Python on Apple Silicon Macs; on an Intel Mac it
-says so and uses the Mac's own Python instead. If there's no Python at all, it says what to do
-and stops.
+The archive is copied onto the key as one file, `mac-disk/python.tar.gz`, which takes seconds.
+(An unpacked `python` folder works too; it is packed into the archive first.) Before copying, the
+archive is checked: it must hold `python/bin/python3`, and nothing in it may unpack outside its own
+folder. The "downloaded from the internet" flag isn't copied, so Gatekeeper doesn't stop it.
+Remaking the kit without `--python` keeps the archive already on the key; an unpacked `python`
+folder left by an older kit is removed.
+
+When the run script starts on an Apple Silicon Mac, it unpacks the archive into a temporary
+folder on that Mac (a fraction of a second), runs the reports with it, and deletes the folder
+when it ends. On an Intel Mac it says the archive is for Apple Silicon and uses the Mac's own
+Python instead. If there's no Python at all, it says what to do and stops. Python runs with `-B`,
+so no cache files are written to the key, even under `sudo`.
 
 On the other Mac, open the key's `mac-disk` folder and double-click `Run Mac Report.command`.
 It asks for the password (Ctrl+C at the prompt runs without `sudo`), samples memory for 90
