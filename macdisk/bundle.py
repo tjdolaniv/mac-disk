@@ -137,11 +137,12 @@ def model_slug(hw: dict | None) -> str:
     return ""
 
 
-def write_zip(run_dir: Path, files: list[str], hardware: dict | None = None) -> Path:
+def write_zip(run_dir: Path, files: list[str], hardware: dict | None = None,
+              prefix: str = "mac-storage-report") -> Path:
     """Zip the named files from run_dir under a top folder named like the zip:
-    mac-storage-report-<model>-<date-time>, or without <model> if unknown."""
+    <prefix>-<model>-<date-time>, or without <model> if unknown."""
     slug = model_slug(hardware)
-    name = "-".join(x for x in ("mac-storage-report", slug, run_dir.name) if x)
+    name = "-".join(x for x in (prefix, slug, run_dir.name) if x)
     path = run_dir / f"{name}.zip"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:

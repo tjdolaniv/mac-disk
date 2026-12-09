@@ -50,6 +50,17 @@ With `--by-origin`, the scanner also writes `storage-by-origin.html`, a standalo
 
 The buckets add up to the same total as the category table. Volume figures are included only when the scan covered a whole Data volume. `/private/var/folders` counts as macOS although some of it holds apps' temporary files, because the scan can't tell whose each file is. The page contains the same location labels as `report.md`, and passes the same checks for identifying strings before it is written.
 
+## Memory report (optional)
+
+`--memory` takes a sample every `--interval` seconds (default 5) for `--duration` seconds (default 90). Each sample reads:
+
+- **System figures** from `vm_stat` and `sysctl`: App Memory (internal pages minus purgeable), Wired, Compressed (pages occupied by the compressor), Cached Files (file-backed plus purgeable), Memory Used (App + Wired + Compressed), swap used and size (`vm.swapusage`), the free-memory percentage behind the Memory Pressure graph (`kern.memorystatus_level`) and the pressure level (`kern.memorystatus_vm_pressure_level`). Apple doesn't publish Activity Monitor's formulas, so these are close to its figures but may not match exactly.
+- **Each process's footprint**, the figure in Activity Monitor's Memory column, through `proc_pid_rusage` in `libproc`, and its executable path through `proc_pidpath`. Process arguments are never read.
+
+Processes are added up under their outermost `.app` bundle, so helper processes count toward their app; otherwise under their executable name. The report shows averages and ranges across samples, the worst pressure level seen, and how much was swapped, compressed and paged in between the first and last sample. Footprints include compressed memory and some shared memory, so they can add up to more than Memory Used.
+
+Executables in the home folder (other than known toolchain folders such as `~/.rustup` and `~/.nvm`), in temporary folders, on other volumes, or outside the system and app folders are reported under fixed labels without names. Before writing, the memory report passes the same identifying-string checks as the disk report, plus a check that no name from a personal folder came from a program in the home folder. Without root, other users' and system processes can't be read and are counted as unreadable.
+
 ## Privacy rules
 
 - **Personal files are aggregated.** The report uses fixed labels for personal locations and omits the names of documents, other users’ accounts, and files inside Photos, Mail, Messages, and cloud storage. For eligible personal files, it reports aggregate bytes by extension without showing filename stems. iCloud and third-party cloud storage have no extension breakdown.
