@@ -152,11 +152,15 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--make-kit", metavar="FOLDER",
                    help="copy everything needed to run the reports on another Mac into "
                         "FOLDER/mac-disk (e.g. a USB key), with a script to double-click")
+    p.add_argument("--python", metavar="PATH",
+                   help="with --make-kit: also copy a portable Python onto the key (an "
+                        "Apple Silicon python-build-standalone install_only .tar.gz, or "
+                        "its unpacked python folder), for Macs without Python or internet")
     p.add_argument("--no-disk", action="store_true", help="skip diskutil/tmutil (tests)")
     p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
     if a.make_kit:
-        folder = kit.make_kit(Path(a.make_kit))
+        folder = kit.make_kit(Path(a.make_kit), python=Path(a.python) if a.python else None)
         if not a.quiet:
             print(f"Kit written to {folder}. On the other Mac, double-click "
                   f"\"{kit.RUN_SCRIPT}\" in that folder.", file=sys.stderr)
