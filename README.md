@@ -162,7 +162,9 @@ Everything written passes the same leak checks as the report (see "Privacy model
 ## Running as root
 
 Some system folders (`/private/var/db`, parts of `/private/var/folders`, other users' homes)
-can only be read as root. `sudo` is optional; it adds them.
+can only be read as root. `sudo` is optional; it adds them. Each report records whether it ran
+as root ("Run with sudo: yes/no" in `report.md`, `SUMMARY.md` and the by-origin page, and
+`meta.root` in `data.json`); reports made before this was recorded say "unknown".
 
 - `sudo` resets `PATH`, so the commands above pass in the full path to `python3`.
 - The scan still describes *your* home folder (from `SUDO_USER`), and the report files are

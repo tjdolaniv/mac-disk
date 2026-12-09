@@ -190,7 +190,8 @@ def main(argv: list[str] | None = None) -> Path:
         prog.step("Checking the output for personal names")
     result["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
                       "macos": platform.mac_ver()[0],
-                      "full_disk_access": _full_disk_access(walk_home)}
+                      "full_disk_access": _full_disk_access(walk_home),
+                      "root": os.geteuid() == 0}
     if not a.no_disk:
         result["meta"]["hardware"] = machine.gather()
     apple = json.loads(Path(a.apple).read_text()) if a.apple else None

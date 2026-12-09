@@ -65,6 +65,13 @@ def category_totals(result: dict) -> dict:
     return dict(tot), extra
 
 
+def sudo_word(meta: dict) -> str:
+    """'yes' if the scan ran as root (sudo), 'no' if not, 'unknown' for scans
+    made before this was recorded."""
+    root = (meta or {}).get("root")
+    return "unknown" if root is None else ("yes" if root else "no")
+
+
 def render(result: dict, apple: dict | None = None) -> str:
     apple = {k: parse_size(v) for k, v in (apple or {}).items() if v is not None}
     disk = result.get("disk") or {}
@@ -73,7 +80,8 @@ def render(result: dict, apple: dict | None = None) -> str:
     L: list[str] = ["# Mac storage report", ""]
     if meta:
         L += [f"Generated {meta.get('generated', '')} · macOS {meta.get('macos', '')} · "
-              f"Full Disk Access: {meta.get('full_disk_access', 'unknown')}", ""]
+              f"Full Disk Access: {meta.get('full_disk_access', 'unknown')} · "
+              f"Run with sudo: {sudo_word(meta)}", ""]
         hw_line = _hardware_line(meta.get("hardware") or {})
         if hw_line:
             L += [hw_line, ""]

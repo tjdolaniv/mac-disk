@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections import defaultdict
 from html import escape
 
-from .report import _hardware_line, category_totals
+from .report import _hardware_line, category_totals, sudo_word
 
 MACOS = "macOS"
 APPS = "Apps and app data"
@@ -276,7 +276,8 @@ def render_html(result: dict) -> str:
     facts = [f"Scanned {escape(meta['generated'])}" if meta.get("generated") else "",
              f"macOS {escape(meta['macos'])}" if meta.get("macos") else "",
              f"Full Disk Access: {escape(meta['full_disk_access'])}"
-             if meta.get("full_disk_access") else ""]
+             if meta.get("full_disk_access") else "",
+             f"Run with sudo: {sudo_word(meta)}"]
     hw = _hardware_line(meta.get("hardware") or {})
     H += ["<header>", "<h1>Where this Mac's storage comes from</h1>",
           f'<p class="lede">Of <b class="num">{total / 1e9:,.2f}</b> GB in use, macOS and its own '
