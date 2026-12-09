@@ -160,7 +160,9 @@ def main(argv: list[str] | None = None) -> Path:
     p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     a = p.parse_args(argv)
     if a.make_kit:
-        folder = kit.make_kit(Path(a.make_kit), python=Path(a.python) if a.python else None)
+        say = None if a.quiet else (lambda text: print(f"  {text}", file=sys.stderr, flush=True))
+        folder = kit.make_kit(Path(a.make_kit), python=Path(a.python) if a.python else None,
+                              say=say)
         if not a.quiet:
             print(f"Kit written to {folder}. On the other Mac, double-click "
                   f"\"{kit.RUN_SCRIPT}\" in that folder.", file=sys.stderr)
