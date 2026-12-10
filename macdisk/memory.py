@@ -155,10 +155,23 @@ def _sysctl_int(name: str) -> int | None:
         return None
 
 
+def _physical_memory() -> int:
+    memsize = _sysctl_int("hw.memsize")
+    if memsize is not None and memsize > 0:
+        return memsize
+    # Restricted environments can deny hw.memsize while exposing physical pages.
+    try:
+        pages = os.sysconf("SC_PHYS_PAGES")
+        page_size = os.sysconf("SC_PAGE_SIZE")
+    except (OSError, ValueError):
+        return 0
+    return pages * page_size if pages > 0 and page_size > 0 else 0
+
+
 def read_system() -> dict:  # pragma: no cover - touches the real machine
     return system_snapshot(
         parse_vm_stat(_run("vm_stat")),
-        memsize=_sysctl_int("hw.memsize") or 0,
+        memsize=_physical_memory(),
         internal_pages=_sysctl_int("vm.page_pageable_internal_count"),
         swap=parse_swapusage(_run("sysctl", "-n", "vm.swapusage")),
         free_percent=_sysctl_int("kern.memorystatus_level"),

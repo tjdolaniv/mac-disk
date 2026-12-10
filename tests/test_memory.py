@@ -204,6 +204,16 @@ def test_sample_output_contains_nothing_personal(monkeypatch):
 
 # ---------- the real machine ----------
 
+def test_read_system_falls_back_when_hw_memsize_is_unavailable(monkeypatch):
+    monkeypatch.setattr(memory, "_run", lambda *cmd: VM_STAT if cmd == ("vm_stat",) else "")
+    sysconf = {"SC_PHYS_PAGES": 1048576, "SC_PAGE_SIZE": 16384}
+    monkeypatch.setattr(memory.os, "sysconf", sysconf.__getitem__)
+
+    snapshot = memory.read_system()
+    assert snapshot["physical"] == 16 * GIB
+    assert snapshot["used"] > 0
+
+
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
 def test_real_sources_return_data():
     s = memory.read_system()
