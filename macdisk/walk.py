@@ -1,14 +1,16 @@
 """Measure allocated disk usage without following symlinks or crossing devices.
 
 Sizes are allocated blocks (st_blocks * 512), like `du`. Hard-linked files are
-counted once across the whole scan (one Walker instance). APFS clones cannot
-be detected from userspace and may be counted more than once.
+counted once across the whole scan (one Walker instance). APFS shared allocations remain in allocated totals; private bytes are measured
+separately when Darwin metadata is available.
 """
 from __future__ import annotations
 
 import os
 import re
 import stat
+
+from .apfs import private_size
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -35,7 +37,24 @@ class Measure:
     exists: bool = True
     by_ext: dict = field(default_factory=lambda: defaultdict(int))
 
+    private_bytes: int = 0
+    sharing_known_bytes: int = 0
+    sharing_unknown_bytes: int = 0
+    sharing_checked_files: int = 0
+    sharing_unknown_files: int = 0
+
+    def sharing(self) -> dict:
+        return {"private_bytes": self.private_bytes,
+                "shared_reference_bytes": self.sharing_known_bytes - self.private_bytes,
+                "known_allocated_bytes": self.sharing_known_bytes,
+                "unknown_allocated_bytes": self.sharing_unknown_bytes,
+                "checked_files": self.sharing_checked_files,
+                "unknown_files": self.sharing_unknown_files}
+
     def add(self, other: "Measure") -> None:
+        for attr in ("private_bytes", "sharing_known_bytes", "sharing_unknown_bytes",
+                     "sharing_checked_files", "sharing_unknown_files"):
+            setattr(self, attr, getattr(self, attr) + getattr(other, attr))
         self.bytes += other.bytes
         self.files += other.files
         self.unreadable += other.unreadable
@@ -66,6 +85,18 @@ class Walker:
             self._seen.add(key)
         return st.st_blocks * 512
 
+    def _sharing(self, m, path, st, allocated):
+        if not allocated:
+            return
+        value = private_size(path) if stat.S_ISREG(st.st_mode) else None
+        if value is None or value > allocated:
+            m.sharing_unknown_bytes += allocated
+            m.sharing_unknown_files += 1
+        else:
+            m.private_bytes += value
+            m.sharing_known_bytes += allocated
+            m.sharing_checked_files += 1
+
     def measure(self, path: Path, by_ext: bool = False) -> Measure:
         path = Path(path)
         m = Measure()
@@ -79,6 +110,7 @@ class Walker:
             return m
         if not stat.S_ISDIR(top.st_mode):
             m.bytes += self._file_bytes(top)
+            self._sharing(m, path, top, m.bytes)
             m.files += 1
             self._count(m.bytes)
             if by_ext:
@@ -86,6 +118,7 @@ class Walker:
             return m
         dev = top.st_dev
         m.bytes += top.st_blocks * 512
+        m.sharing_unknown_bytes += top.st_blocks * 512
         stack = [str(path)]
         while stack:
             d = stack.pop()
@@ -115,10 +148,12 @@ class Walker:
                         if st.st_dev != dev:
                             continue  # another mounted volume
                         m.bytes += st.st_blocks * 512
+                        m.sharing_unknown_bytes += st.st_blocks * 512
                         stack.append(e.path)
                     else:
                         b = self._file_bytes(st)
                         m.bytes += b
+                        self._sharing(m, e.path, st, b)
                         m.files += 1
                         self._count(b)
                         if by_ext:
@@ -139,6 +174,7 @@ class Walker:
         try:
             st = os.lstat(path)
             loose.bytes += st.st_blocks * 512
+            loose.sharing_unknown_bytes += st.st_blocks * 512
             if stat.S_ISLNK(st.st_mode):
                 loose.files += 1
                 return {None: loose}

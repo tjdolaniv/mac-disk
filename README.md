@@ -213,3 +213,29 @@ See `METHODOLOGY.md` for how sizes are measured and mapped, and for known limita
 ## License
 
 [0BSD](LICENSE): use, copy, change and share it for any purpose, with no conditions.
+
+
+## APFS private and shared allocations
+
+Allocated totals retain their existing meaning and may count shared blocks in
+multiple files. On Darwin the scanner also requests ATTR_CMNEXT_PRIVATESIZE
+through getattrlist, checks returned attributes and rejects symlinks in all
+path components. It reads metadata only. Private bytes exclude blocks held by
+clones or snapshots. Shared references equal allocated minus private bytes for
+successfully measured files; they are not a deduplicated physical footprint.
+Clone IDs alone are not used to subtract allocations: modified clones can share
+only some blocks.
+
+Coverage records known and unknown allocated bytes and file counts. Unsupported
+attributes, access failures, inconsistent values and nonregular objects remain
+unknown. Directory allocations are unknown. Zero-allocation entries require no
+sharing adjustment. Partial totals include only successfully measured files.
+Hard-linked allocations and metadata count once using existing traversal rules.
+Private totals do not predict whole-folder deletion savings because internal
+sharing, hard links, snapshots and concurrent writes affect the result.
+
+Markdown and origin HTML show the 25 largest locations. JSON retains sharing
+measurements per location, app, matched app data and home aggregate. Category
+reconciliation and APFS used/free figures are unchanged. Unattributed space is
+a net residual including unreadable files, metadata, snapshots and overlapping
+allocations, rather than a measurement of uniquely owned blocks.

@@ -32,19 +32,31 @@ class Redactor:
             s = re.sub(re.escape(self.user), "<user>", s, flags=re.IGNORECASE)
         return s
 
-    def scrub(self, obj):
+    def scrub(self, obj, *, keys: bool = True):
         if isinstance(obj, str):
             return self.text(obj)
         if isinstance(obj, dict):
-            return {self.scrub(k) if isinstance(k, str) else k: self.scrub(v)
+            return {self.text(k) if keys and isinstance(k, str) else k: self.scrub(v, keys=keys)
                     for k, v in obj.items()}
         if isinstance(obj, (list, tuple)):
-            return [self.scrub(v) for v in obj]
+            return [self.scrub(v, keys=keys) for v in obj]
         return obj
 
-    def assert_clean(self, text: str, extra: list[str] = ()) -> None:
+    def assert_clean_values(self, obj) -> None:
+        """Check data values without interpreting fixed schema keys as identities."""
+        if isinstance(obj, str):
+            self.assert_clean(obj)
+        elif isinstance(obj, dict):
+            for value in obj.values():
+                self.assert_clean_values(value)
+        elif isinstance(obj, (list, tuple)):
+            for value in obj:
+                self.assert_clean_values(value)
+
+    def assert_clean(self, text: str, extra: list[str] = (), *, names: bool = True) -> None:
         """Final guard: refuse to emit output containing identifying terms."""
-        terms = [t for t in [self.home, self.user, *self.hostnames, *extra] if t]
+        names_to_check = [self.user, *self.hostnames] if names else []
+        terms = [t for t in [self.home, *names_to_check, *extra] if t]
         low = text.lower()
         for t in terms:
             if t.lower() in low:
