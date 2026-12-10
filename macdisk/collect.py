@@ -189,7 +189,7 @@ class Collector:
             for k, v in m.by_ext.items():
                 self.doc_types[k] += v
         self.items.append({"label": label, "category": category, "bytes": m.bytes,
-                           "files": m.files, "unreadable": m.unreadable,
+                           "files": m.files, "unreadable": m.unreadable, "sharing": m.sharing(),
                            "tags": list(tags), "reclaim": reclaim, "note": note,
                            "key": key})
 
@@ -230,7 +230,7 @@ class Collector:
             if e.name.endswith(".app") and e.is_dir(follow_symlinks=False):
                 info = read_app(p)
                 m = self.w.measure(p)
-                info.update(location=self.disp(apps_dir), bytes=m.bytes)
+                info.update(location=self.disp(apps_dir), bytes=m.bytes, sharing=m.sharing())
                 self.apps.append(info)
                 self.bundle_ids.add(info["bundle_id"])
                 self.emit(self.disp(p), "Applications", m, key=info["bundle_id"])
@@ -460,18 +460,23 @@ class Collector:
         self.scan_root()
         self.join_app_data()
         home_items = [i for i in self.items if i["label"].startswith("~")]
+        sharing_keys = Measure().sharing().keys()
+        home_sharing = {k: sum(i["sharing"][k] for i in home_items) for k in sharing_keys}
         result = {
             "categories": CATEGORIES,
             "items": self.items,
             "apps": sorted(self.apps, key=lambda a: -(a["bytes"] + a["data_bytes"])),
             "doc_types": {k: {"bytes": v} for k, v in
                           sorted(self.doc_types.items(), key=lambda kv: -kv[1])},
-            "home_total": {"bytes": sum(i["bytes"] for i in home_items),
+            "home_total": {"sharing": home_sharing, "bytes": sum(i["bytes"] for i in home_items),
                            "unreadable": sum(i["unreadable"] for i in home_items)},
         }
         for i in result["items"]:
             i.pop("key", None)
-        return self.r.scrub(result)
+        scrubbed = self.r.scrub(result, keys=False)
+        # File extensions are data, even though they are stored as mapping keys.
+        scrubbed["doc_types"] = self.r.scrub(result["doc_types"])
+        return scrubbed
 
     def join_app_data(self) -> None:
         data_parents = ("~/Library/Containers/", "~/Library/Caches/",
@@ -479,10 +484,13 @@ class Collector:
         for app in self.apps:
             keys = {app["bundle_id"].lower(), app["name"].lower()} - {""}
             app["data_bytes"], app["data_locations"] = 0, []
+            app["data_sharing"] = Measure().sharing()
             for i in self.items:
                 if i["label"].startswith(data_parents) and i.get("key") \
                         and i["key"].lower() in keys:
                     app["data_bytes"] += i["bytes"]
+                    for k in app["data_sharing"]:
+                        app["data_sharing"][k] += i["sharing"][k]
                     app["data_locations"].append(i["label"])
 
 

@@ -187,7 +187,7 @@ def main(argv: list[str] | None = None) -> Path:
     if not a.no_disk:
         if prog:
             prog.step("Reading volume information")
-        result["disk"] = r.scrub(disk_mod.gather(str(root)))
+        result["disk"] = r.scrub(disk_mod.gather(str(root)), keys=False)
     if prog:
         prog.step("Checking the output for personal names")
     result["meta"] = {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -195,7 +195,7 @@ def main(argv: list[str] | None = None) -> Path:
                       "full_disk_access": _full_disk_access(walk_home),
                       "root": os.geteuid() == 0}
     if not a.no_disk:
-        result["meta"]["hardware"] = machine.gather()
+        result["meta"]["hardware"] = r.scrub(machine.gather(), keys=False)
     apple = json.loads(Path(a.apple).read_text()) if a.apple else None
     read_figures = None
     if a.read_settings:
@@ -225,12 +225,14 @@ def main(argv: list[str] | None = None) -> Path:
     leaks = find_leaks(result, walk_home)
     if leaks:
         raise LeakError(f"{len(leaks)} personal name(s) reached the output; nothing written")
-    r.assert_clean(md)   # username, home path, computer names, emails
-    r.assert_clean(data)
-    r.assert_clean(summary)
-    r.assert_clean(comparison)
+    r.assert_clean_values(result)
+    r.assert_clean_values(list(result.get("doc_types", {})))
+    r.assert_clean_values(list(figures))
+    r.assert_clean_values(figures)
+    for rendered in (md, data, summary, comparison):
+        r.assert_clean(rendered, names=False)
     if page is not None:
-        r.assert_clean(page)
+        r.assert_clean(page, names=False)
 
     out = Path(a.out) / dt.datetime.now().strftime("%Y-%m-%d-%H%M%S")
     out.mkdir(parents=True, exist_ok=True)

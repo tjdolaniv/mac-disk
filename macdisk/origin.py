@@ -408,5 +408,15 @@ def render_html(result: dict) -> str:
         H += [f"<li>{c}</li>" for c in reclaim]
         H += ["</ul>", "</section>"]
 
+    from .report import sharing_rows
+    H += ['<section><h2>APFS private and shared allocations</h2>',
+          '<p>Supplementary measurements do not change bucket totals. Shared references '
+          'may overlap other files or snapshots; do not sum them as unique space. '
+          'Partial values exclude unknown allocations. Private bytes are not guaranteed deletion savings.</p>',
+          '<table><tr><th>Location</th><th>Allocated</th><th>Private</th>'
+          '<th>Shared references</th><th>Coverage</th></tr>']
+    for values in sharing_rows(result):
+        H.append('<tr>' + ''.join('<td>' + escape(v) + '</td>' for v in values) + '</tr>')
+    H.append('</table></section>')
     H += ["</main>", "</body>", "</html>", ""]
     return "\n".join(H)

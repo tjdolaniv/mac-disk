@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import string
 from collections import defaultdict
 
 TOP_N = 15
@@ -27,12 +28,21 @@ def parse_size(s) -> int:
     return round(float(m.group(1)) * mult)
 
 
+def _table_cell(value) -> str:
+    line = " ".join(str(value).splitlines())
+    return re.sub(r"(\\*)\|", lambda match: match[1] * 2 + r"\|", line)
+
+
+# Entities display as literal punctuation. The table formatter handles pipes.
+_LOCATION_ENTITIES = str.maketrans({c: f"&#{ord(c)};" for c in string.punctuation if c not in "/|-"})
+
+
 def _table(headers, rows) -> list[str]:
     out = ["| " + " | ".join(headers) + " |",
            "|" + "|".join("---:" if h.endswith(("Size", "size", "Files", "data", "Total",
                                                      "here", "shows", "Difference", "Share"))
                           else "---" for h in headers) + "|"]
-    out += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
+    out += ["| " + " | ".join(_table_cell(c) for c in r) + " |" for r in rows]
     return out
 
 
@@ -63,6 +73,22 @@ def category_totals(result: dict) -> dict:
     }
     tot["System Data"] = sum(extra.values())
     return dict(tot), extra
+
+
+def sharing_rows(result: dict) -> list[list[str]]:
+    rows = []
+    for item in sorted(result["items"], key=lambda i: -i["bytes"])[:25]:
+        sh = item.get("sharing")
+        if not sh:
+            rows.append([item["label"], fmt_bytes(item["bytes"]), "unknown", "unknown", "unavailable"])
+            continue
+        known, unknown = sh["known_allocated_bytes"], sh["unknown_allocated_bytes"]
+        suffix = " (partial)" if unknown else ""
+        private = fmt_bytes(sh["private_bytes"]) + suffix if known else "unknown"
+        shared = fmt_bytes(sh["shared_reference_bytes"]) + suffix if known else "unknown"
+        coverage = f"{fmt_bytes(known)} measured; {fmt_bytes(unknown)} unknown"
+        rows.append([item["label"], fmt_bytes(item["bytes"]), private, shared, coverage])
+    return rows
 
 
 def sudo_word(meta: dict) -> str:
@@ -154,6 +180,16 @@ def render(result: dict, apple: dict | None = None) -> str:
             L += ["", f"⚠️ {unread:,} folders in this category could not be read."]
         L.append("")
 
+    L += ["## APFS private and shared allocations", "",
+          "Allocated sizes can overlap. Private bytes exclude blocks held by clones or snapshots. "
+          "Shared references are allocated minus private bytes where metadata was available; "
+          "do not sum them as unique space. Partial values exclude unknown allocations, "
+          "including directory metadata. Private bytes are not guaranteed folder-deletion savings. "
+          "Category totals and APFS used/free figures are unchanged.", ""]
+    L += _table(["Location", "Allocated", "Private", "Shared references", "Coverage"],
+                [[label.translate(_LOCATION_ENTITIES), *values] for label, *values in sharing_rows(result)])
+    L.append("")
+
     # ---- apps ----
     if result.get("apps"):
         L += ["## Installed applications", "",
@@ -210,8 +246,8 @@ def render(result: dict, apple: dict | None = None) -> str:
           f"- Home folder total: **{fmt_bytes(home.get('bytes', 0))}**.",
           f"- Folders that could not be read: {unread:,}. Without Full Disk Access (or root), "
           "protected folders such as Mail, Messages, Safari and some system areas are undercounted.",
-          "- Sizes are allocated space. Hard links are counted once. APFS clones can't be "
-          "detected and may be counted twice.",
+          "- Sizes are allocated space. Hard links are counted once. APFS shared blocks may be "
+          "counted in multiple allocations; see the supplementary measurements.",
           "- iCloud files set to *Optimize Mac Storage* use little or no local space and show small.",
           "- The macOS row is the sealed System volume plus Preboot (Cryptexes). It can't be reduced.",
           ""]

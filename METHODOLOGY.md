@@ -8,7 +8,7 @@ Explain where storage goes on a Mac, with an emphasis on macOS, installed apps, 
 
 By default, the scanner walks the macOS Data volume at `/System/Volumes/Data`. It measures allocated space from filesystem metadata using `st_blocks × 512`, which is closer to what `du` measures than summing logical file lengths. The report displays decimal units, where 1 GB is 1,000,000,000 bytes.
 
-The scanner counts a hard-linked file’s allocated blocks once across the scan. The first measured location receives the bytes, so the category attribution of a file linked from multiple locations can depend on traversal order. APFS clones can share blocks without being hard links. The scanner cannot identify that sharing, so it can count those blocks more than once.
+The scanner counts a hard-linked file’s allocated blocks once across the scan. The first measured location receives the bytes, so the category attribution of a file linked from multiple locations can depend on traversal order. APFS clones can share blocks without being hard links. Allocated totals can count those blocks more than once; supplementary private/shared measurements describe overlap where supported.
 
 The disk overview uses `diskutil` for APFS container capacity, free space, and volume usage. It uses Foundation’s available-capacity estimate for important usage to estimate how much space macOS can make available. The report estimates purgeable space by subtracting current free space from estimated available space, with a floor of zero. It estimates used space by subtracting estimated available space from container capacity. Time Machine snapshot count and date range come from `tmutil`. The scan does not measure snapshot sizes individually.
 
@@ -81,3 +81,29 @@ Executables in the home folder (other than known toolchain folders such as `~/.r
 - **Redaction is best-effort.** The personal-name check covers only entries directly inside personal locations, and the identifying-string checks match known names and patterns. An app label, bundle identifier, APFS volume name, or uncommon file extension can still contain identifying information. Review both Markdown and JSON before sharing them.
 - **Validation.** The revision used for the accompanying scan passed 151 automated tests on synthetic filesystems, including checks that decoy personal names never reach the output, plus tests for iCloud privacy, scan scope, symlink handling and running under `sudo`. Two live scans of one Mac completed: one with Full Disk Access (236 folders unreadable) and one as root (90 unreadable). On that Mac the `diskutil` probe and the Foundation capacity query both worked. An earlier review environment could not run the `diskutil` probe and got zero from the capacity query.
 - **Files the scanner opens.** The scan reads file metadata only, except for each app's `Info.plist`. That file is opened without following symlinks and without blocking, and is read only if it is a regular file. A named pipe in its place, which previously hung the scan, is skipped.
+
+
+## APFS private and shared allocations
+
+Allocated totals retain their existing meaning and may count shared blocks in
+multiple files. On Darwin the scanner also requests ATTR_CMNEXT_PRIVATESIZE
+through getattrlist, checks returned attributes and rejects symlinks in all
+path components. It reads metadata only. Private bytes exclude blocks held by
+clones or snapshots. Shared references equal allocated minus private bytes for
+successfully measured files; they are not a deduplicated physical footprint.
+Clone IDs alone are not used to subtract allocations: modified clones can share
+only some blocks.
+
+Coverage records known and unknown allocated bytes and file counts. Unsupported
+attributes, access failures, inconsistent values and nonregular objects remain
+unknown. Directory allocations are unknown. Zero-allocation entries require no
+sharing adjustment. Partial totals include only successfully measured files.
+Hard-linked allocations and metadata count once using existing traversal rules.
+Private totals do not predict whole-folder deletion savings because internal
+sharing, hard links, snapshots and concurrent writes affect the result.
+
+Markdown and origin HTML show the 25 largest locations. JSON retains sharing
+measurements per location, app, matched app data and home aggregate. Category
+reconciliation and APFS used/free figures are unchanged. Unattributed space is
+a net residual including unreadable files, metadata, snapshots and overlapping
+allocations, rather than a measurement of uniquely owned blocks.
