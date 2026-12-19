@@ -39,6 +39,13 @@ The most complete report runs as root and reads the Storage Settings figures fro
 sudo "$(command -v python3)" -m macdisk --read-settings
 ```
 
+Or let the wrapper script do it (it runs from the right folder and passes extra flags through,
+for example `./run-report.sh --by-origin` or `./run-report.sh --memory`):
+
+```bash
+./run-report.sh
+```
+
 Other ways to run it:
 
 ```bash
@@ -48,6 +55,24 @@ python3 -m pytest -q                                    # tests; they use a fake
 ```
 
 Add `--by-origin` to either scan command to also write `storage-by-origin.html` (see "Output").
+
+### Cleaning up caches and generated content
+
+The report never deletes anything. A separate script does, and only for a fixed list of caches
+and build output, measured live and run as **your own user** (it refuses to run under `sudo`):
+
+```bash
+./clean.sh            # dry run: lists what could be cleared, with sizes
+./clean.sh --apply    # asks y/n/a(ll)/q for each item
+```
+
+It covers `~/Library/Caches` (except Apple's, and apps that are running), `~/.cache`, `~/.npm`,
+Homebrew and pip caches (cleared with their own commands when installed), Xcode `DerivedData` and
+`iOS DeviceSupport`, unavailable simulators, and Cargo `target/` folders under `~/github` that
+have a `Cargo.toml` and are git-ignored (cleared with `cargo clean`). Personal files are never
+candidates, every deletion is checked against an allowlist, symlinks are refused, and each
+action is appended to `reports/clean.log`. Sizes on APFS can overstate what you get back when
+blocks are shared.
 
 ### Memory report
 
