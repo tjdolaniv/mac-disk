@@ -71,7 +71,8 @@ Homebrew and pip caches (cleared with their own commands when installed), Xcode 
 `iOS DeviceSupport`, unavailable simulators, and Cargo `target/` folders under `~/github` that
 have a `Cargo.toml` and are git-ignored (cleared with `cargo clean`). Personal files are never
 candidates, every deletion is checked against an allowlist, symlinks are refused, and each
-action is appended to `reports/clean.log`. Sizes on APFS can overstate what you get back when
+action is appended to `reports/clean.log`. Local Time Machine snapshots are only listed, with the
+`sudo tmutil deletelocalsnapshots <date>` command to run yourself; the script never deletes them. Sizes on APFS can overstate what you get back when
 blocks are shared.
 
 ### Memory report

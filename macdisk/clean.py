@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,7 @@ TOOL_PATHS = {
 }
 SKIP_DIRS = {"target", "node_modules", ".git"}
 _UNSET = object()
+_SNAP_RE = re.compile(r"com\.apple\.TimeMachine\.(\d{4}-\d{2}-\d{2}-\d{6})\.local")
 
 
 @dataclass
@@ -177,6 +179,25 @@ def find_candidates(home, github, run=default_run, running=None, have_tool=None)
     return unique
 
 
+def list_local_snapshots() -> str:
+    return subprocess.run(["tmutil", "listlocalsnapshots", "/"], capture_output=True,
+                          text=True, timeout=30).stdout
+
+
+def _print_snapshots(snapshots, out) -> None:
+    """Read-only: local snapshots need root to delete, so only show the commands."""
+    try:
+        dates = sorted(_SNAP_RE.findall(snapshots()))
+    except (OSError, subprocess.SubprocessError):
+        return
+    if not dates:
+        return
+    out.write(f"\n{len(dates)} local Time Machine snapshots (macOS removes these itself when it "
+              "needs space).\nThis script never deletes them; to remove one, run it yourself:\n")
+    for d in dates:
+        out.write(f"  sudo tmutil deletelocalsnapshots {d}\n")
+
+
 def _print_table(cands, out) -> None:
     out.write(f"{'Size':>10}  {'Group':<20} Location\n")
     for c in cands:
@@ -222,7 +243,8 @@ def _apply(cands, home, github, out, remove, run, ask, log) -> int:
 
 
 def main(argv=None, out=None, remove=remove_tree, run=default_run, running=None,
-         have_tool=None, ask=input, log=_UNSET, euid=None) -> int:
+         have_tool=None, ask=input, log=_UNSET, euid=None,
+         snapshots=list_local_snapshots) -> int:
     p = argparse.ArgumentParser(prog="macdisk.clean", description=__doc__.splitlines()[0])
     p.add_argument("--apply", action="store_true", help="choose items to clear (default: dry run)")
     p.add_argument("--home", default=None)
@@ -240,8 +262,10 @@ def main(argv=None, out=None, remove=remove_tree, run=default_run, running=None,
     cands = find_candidates(home, github, run=run, running=running, have_tool=have_tool)
     if not cands:
         out.write("Nothing to clean.\n")
+        _print_snapshots(snapshots, out)
         return 0
     _print_table(cands, out)
+    _print_snapshots(snapshots, out)
     if not args.apply:
         out.write("\nDry run: nothing was deleted. Re-run with --apply to choose what to clear.\n")
         return 0

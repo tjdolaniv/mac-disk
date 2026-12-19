@@ -200,3 +200,51 @@ def test_refuses_to_run_as_root(home, github):
     rc = clean.main(["--home", str(home), "--github", str(github)], out=out, euid=0,
                     run=fake_run(), running=[], have_tool=lambda n: True)
     assert rc != 0 and "your own user" in out.getvalue()
+
+
+TMUTIL = ("Snapshots for disk /:\n"
+          "com.apple.TimeMachine.2026-12-19-093000.local\n"
+          "com.apple.TimeMachine.2026-12-18-210500.local\n")
+
+
+def test_dry_run_lists_local_snapshots_with_delete_commands(home, github):
+    out = io.StringIO()
+    rc = clean.main(["--home", str(home), "--github", str(github)], out=out, run=fake_run(),
+                    running=[], have_tool=lambda n: True, snapshots=lambda: TMUTIL)
+    text = out.getvalue()
+    assert rc == 0
+    assert "2 local Time Machine snapshots" in text
+    assert "sudo tmutil deletelocalsnapshots 2026-12-18-210500" in text
+    assert "sudo tmutil deletelocalsnapshots 2026-12-19-093000" in text
+
+
+def test_snapshots_are_never_deleted_by_the_script(home, github):
+    run = fake_run()
+    clean.main(["--home", str(home), "--github", str(github), "--apply"], out=io.StringIO(),
+               remove=lambda p: None, run=run, running=[], have_tool=lambda n: True,
+               ask=lambda q: "a", log=None, snapshots=lambda: TMUTIL)
+    assert not [c for c in run.calls if "tmutil" in c[0] or "sudo" in c[0]]
+
+
+def test_no_snapshots_prints_nothing_about_them(home, github):
+    out = io.StringIO()
+    clean.main(["--home", str(home), "--github", str(github)], out=out, run=fake_run(),
+               running=[], have_tool=lambda n: True,
+               snapshots=lambda: "Snapshots for disk /:\n")
+    assert "Time Machine" not in out.getvalue()
+
+
+def test_snapshot_listing_failure_is_ignored(home, github):
+    def boom():
+        raise OSError("no tmutil")
+    out = io.StringIO()
+    rc = clean.main(["--home", str(home), "--github", str(github)], out=out, run=fake_run(),
+                    running=[], have_tool=lambda n: True, snapshots=boom)
+    assert rc == 0 and "Time Machine" not in out.getvalue()
+
+
+def test_snapshots_shown_even_when_nothing_else_to_clean(tmp_path):
+    out = io.StringIO()
+    clean.main(["--home", str(tmp_path), "--github", str(tmp_path / "github")], out=out,
+               run=fake_run(), running=[], have_tool=lambda n: True, snapshots=lambda: TMUTIL)
+    assert "Nothing to clean" in out.getvalue() and "2 local Time Machine snapshots" in out.getvalue()
