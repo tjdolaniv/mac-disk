@@ -66,6 +66,8 @@ and build output, measured live and run as **your own user** (it refuses to run 
 ./clean.sh --apply    # asks y/n/a(ll)/q for each item
 ```
 
+While it measures, a status line on stderr shows the folder being scanned (`--quiet` turns it off).
+
 It covers `~/Library/Caches` (except Apple's, and apps that are running), `~/.cache`, `~/.npm`,
 Homebrew and pip caches (cleared with their own commands when installed), Xcode `DerivedData` and
 `iOS DeviceSupport`, unavailable simulators, and Cargo `target/` folders under `~/github` that
