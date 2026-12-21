@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .progress import Progress
 from .report import fmt_bytes
 from .walk import Walker
 
@@ -117,17 +118,19 @@ def _cargo_projects(github: Path):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
 
 
-def find_candidates(home, github, run=default_run, running=None, have_tool=None):
+def find_candidates(home, github, run=default_run, running=None, have_tool=None, progress=None):
     home, github = Path(home), Path(github)
     running = running_processes() if running is None else running
     have_tool = have_tool or (lambda name: shutil.which(name) is not None)
-    walker = Walker()
+    walker = Walker(on_progress=progress.tick if progress else None)
     found: list[Candidate] = []
 
     def add(path, group, command=None, cwd=None, note=""):
         path = Path(path)
         if path.is_symlink() or not path.is_dir():
             return
+        if progress:
+            progress.area(_label(path, home))
         size = walker.measure(path).bytes
         if size > 0:
             found.append(Candidate(_label(path, home), group, size, path, command, cwd, note))
@@ -163,6 +166,8 @@ def find_candidates(home, github, run=default_run, running=None, have_tool=None)
             note="size is the whole folder; the command frees only unavailable simulators")
 
     if github.is_dir():
+        if progress:
+            progress.area(_label(github, home) + " (looking for Cargo projects)")
         for proj in _cargo_projects(github):
             if run(["git", "check-ignore", "-q", "target"], cwd=proj) != 0:
                 continue
@@ -244,12 +249,13 @@ def _apply(cands, home, github, out, remove, run, ask, log) -> int:
 
 def main(argv=None, out=None, remove=remove_tree, run=default_run, running=None,
          have_tool=None, ask=input, log=_UNSET, euid=None,
-         snapshots=list_local_snapshots) -> int:
+         snapshots=list_local_snapshots, progress_out=None) -> int:
     p = argparse.ArgumentParser(prog="macdisk.clean", description=__doc__.splitlines()[0])
     p.add_argument("--apply", action="store_true", help="choose items to clear (default: dry run)")
     p.add_argument("--home", default=None)
     p.add_argument("--github", default=None, help="where to look for Cargo projects (default ~/github)")
     p.add_argument("--log", default="reports/clean.log")
+    p.add_argument("--quiet", action="store_true", help="no status output on stderr")
     args = p.parse_args(argv)
     out = out if out is not None else sys.stdout
     if (os.geteuid() if euid is None else euid) == 0:
@@ -259,7 +265,11 @@ def main(argv=None, out=None, remove=remove_tree, run=default_run, running=None,
     github = Path(args.github) if args.github else home / "github"
     log = args.log if log is _UNSET else log
 
-    cands = find_candidates(home, github, run=run, running=running, have_tool=have_tool)
+    prog = None if args.quiet else Progress(stream=progress_out)
+    cands = find_candidates(home, github, run=run, running=running, have_tool=have_tool,
+                            progress=prog)
+    if prog:
+        prog.finish("Measured")
     if not cands:
         out.write("Nothing to clean.\n")
         _print_snapshots(snapshots, out)

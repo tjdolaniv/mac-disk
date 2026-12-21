@@ -248,3 +248,57 @@ def test_snapshots_shown_even_when_nothing_else_to_clean(tmp_path):
     clean.main(["--home", str(tmp_path), "--github", str(tmp_path / "github")], out=out,
                run=fake_run(), running=[], have_tool=lambda n: True, snapshots=lambda: TMUTIL)
     assert "Nothing to clean" in out.getvalue() and "2 local Time Machine snapshots" in out.getvalue()
+
+
+class FakeProgress:
+    def __init__(self):
+        self.areas, self.ticks, self.finished = [], [], []
+
+    def area(self, label):
+        self.areas.append(label)
+
+    def tick(self, files, nbytes):
+        self.ticks.append((files, nbytes))
+
+    def finish(self, text):
+        self.finished.append(text)
+
+
+def test_find_candidates_reports_each_area_it_measures(home, github):
+    prog = FakeProgress()
+    find(home, github, progress=prog)
+    assert "~/Library/Caches/com.example.app" in prog.areas
+    assert "~/.cache" in prog.areas
+    assert "~/Library/Developer/Xcode/DerivedData" in prog.areas
+    assert any("Cargo" in a or "target" in a for a in prog.areas)
+    assert not any("Secret" in a or "Documents" in a for a in prog.areas)
+
+
+def test_walker_progress_is_wired_to_the_callback(home, github, monkeypatch):
+    seen = {}
+    real = clean.Walker
+
+    def spy(on_progress=None, every=2000):
+        seen["cb"] = on_progress
+        return real(on_progress=on_progress, every=every)
+    monkeypatch.setattr(clean, "Walker", spy)
+    prog = FakeProgress()
+    find(home, github, progress=prog)
+    assert seen["cb"] == prog.tick
+
+
+def test_main_writes_progress_to_the_progress_stream_not_stdout(home, github):
+    out, err = io.StringIO(), io.StringIO()
+    clean.main(["--home", str(home), "--github", str(github)], out=out, run=fake_run(),
+               running=[], have_tool=lambda n: True, snapshots=lambda: "", progress_out=err)
+    assert "DerivedData" in err.getvalue()
+    assert "DerivedData" in out.getvalue()          # the table
+    assert "Measured" not in out.getvalue()
+
+
+def test_quiet_turns_progress_off(home, github):
+    err = io.StringIO()
+    clean.main(["--home", str(home), "--github", str(github), "--quiet"], out=io.StringIO(),
+               run=fake_run(), running=[], have_tool=lambda n: True, snapshots=lambda: "",
+               progress_out=err)
+    assert err.getvalue() == ""
