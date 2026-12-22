@@ -49,6 +49,9 @@ TOOL_PATHS = {
     "Library/Caches/Homebrew": ("brew", ["brew", "cleanup"]),
     "Library/Caches/pip": ("pip", ["pip", "cache", "purge"]),
 }
+# Caches that also hold something else: only these subfolders may be removed, never the folder
+# itself. Poetry keeps each project's real virtualenv in its cache folder by default.
+CACHE_PARTS = {"pypoetry": ("cache", "artifacts")}
 # Tier 2 is blocked while any of these executables is running (matched on the process's
 # own name, so Xcode's bundled `git` does not count as Xcode).
 XCODE_GUARDS = ("Xcode", "xcodebuild", "swift-build")
@@ -108,6 +111,12 @@ def is_removable(path, home, github) -> bool:
     whole = [home / ".cache", home / ".npm", home / "Library/Developer/Xcode/DerivedData"]
     children_of = [home / "Library/Caches", home / "Library/Developer/Xcode/iOS DeviceSupport"]
     if any(target == w.parent.resolve() / w.name for w in whole):
+        return True
+    caches = (home / "Library/Caches").resolve()
+    # Compared in lower case: macOS volumes usually ignore case.
+    if parent == caches and path.name.lower() in CACHE_PARTS:
+        return False
+    if parent.parent == caches and path.name in CACHE_PARTS.get(parent.name.lower(), ()):
         return True
     if any(parent == c.resolve() for c in children_of):
         return True
@@ -248,6 +257,10 @@ def find_candidates(home, github, run=default_run, running=None, have_tool=None,
             if e.name == "org.swift.swiftpm":
                 add(e, CACHES, 2, guards=SWIFTPM_GUARDS,
                     consequence="packages are downloaded again on the next resolve")
+                continue
+            if e.name.lower() in CACHE_PARTS:
+                for part in CACHE_PARTS[e.name.lower()]:
+                    add(e / part, CACHES, 1)
                 continue
             cmd = tool_command(e)
             if cmd is None and _is_running(e.name, running):
