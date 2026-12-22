@@ -71,7 +71,7 @@ Everything it finds is sorted into three tiers, and a dry run shows all three:
 
 | Tier | What | Checked before it is offered |
 |---|---|---|
-| **1. Safe anytime** | Caches in `~/Library/Caches` (not Apple's), `~/.npm`, Homebrew and pip caches (cleared with their own commands when installed) | The app that owns the cache is not running |
+| **1. Safe anytime** | Caches in `~/Library/Caches` (not Apple's), `~/.npm`, Homebrew and pip caches (cleared with their own commands when installed). For Poetry, only its downloads: the virtualenvs it keeps in the same folder are never touched | The app that owns the cache is not running |
 | **2. Safe when dev and test are idle** | Xcode `DerivedData` and `iOS DeviceSupport`, the SwiftPM cache, `~/.cache`, `xcrun simctl delete unavailable`, Cargo `target/` folders under `~/github` that have a `Cargo.toml` and are git-ignored (`cargo clean`) | The tools that use that item are not running (checked per item: Xcode, `xcodebuild`, `swift-build`, `swift-package`, Simulator, `cargo`, `rustc`), and a `target/` has not changed in the last hour. A blocked item is shown with the reason and skipped. |
 | **3. Has implications** | The Trash (emptied, folder kept), `xcrun simctl erase all` (wipes simulator data), the iOS simulator runtime and local Time Machine snapshots | Each prints what it costs and needs a typed word (`trash`, `erase`). The runtime and the snapshots are only listed, with the command to run yourself. |
 

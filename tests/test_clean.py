@@ -426,6 +426,33 @@ def test_refuses_paths_outside_the_allowlist(home, github, tmp_path):
     assert not clean.is_removable(github / "rusty" / "src", home, github)
 
 
+def test_poetry_downloads_are_offered_but_never_its_virtualenvs(home, github):
+    poetry = home / "Library" / "Caches" / "pypoetry"
+    write(poetry / "cache" / "blob", 30_000)
+    write(poetry / "artifacts" / "wheel", 30_000)
+    write(poetry / "virtualenvs" / "app-py3.12" / "pyvenv.cfg", 30_000)
+    offered = {c.path for c in clean.find_candidates(home, github, running=[], run=lambda *a, **k: 0,
+                                                     have_tool=lambda n: False)}
+    assert {poetry / "cache", poetry / "artifacts"} <= offered
+    assert poetry not in offered and poetry / "virtualenvs" not in offered
+
+    assert clean.is_removable(poetry / "cache", home, github)
+    for keep in (poetry, poetry.parent / "PyPoetry", poetry / "virtualenvs",
+                 poetry / "virtualenvs" / "app-py3.12"):
+        assert not clean.is_removable(keep, home, github), keep
+
+
+def test_apply_keeps_poetry_virtualenvs(home, github):
+    poetry = home / "Library" / "Caches" / "pypoetry"
+    write(poetry / "cache" / "blob", 30_000)
+    write(poetry / "virtualenvs" / "app-py3.12" / "pyvenv.cfg", 30_000)
+    clean.main(["--apply", "--quiet", "--home", str(home), "--github", str(github)],
+               out=io.StringIO(), running=[], run=lambda *a, **k: 0, have_tool=lambda n: False,
+               ask=lambda _: "y", log=None, euid=501, snapshots=lambda: "")
+    assert not (poetry / "cache").exists()
+    assert (poetry / "virtualenvs" / "app-py3.12" / "pyvenv.cfg").exists()
+
+
 def test_only_the_contents_of_the_trash_are_removable(home, github):
     assert clean.is_removable(home / ".Trash" / "old.txt", home, github)
     assert clean.is_removable(home / ".Trash" / "dir", home, github)
