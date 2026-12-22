@@ -59,23 +59,30 @@ Add `--by-origin` to either scan command to also write `storage-by-origin.html` 
 ### Cleaning up caches and generated content
 
 The report never deletes anything. A separate script does, and only for a fixed list of caches
-and build output, measured live and run as **your own user** (it refuses to run under `sudo`):
+and build output, measured live and run as **your own user** (it refuses to run under `sudo`).
+Everything it finds is sorted into three tiers, and a dry run shows all three:
 
 ```bash
-./clean.sh            # dry run: lists what could be cleared, with sizes
-./clean.sh --apply    # asks y/n/a(ll)/q for each item
+./clean.sh                          # dry run: every tier, with sizes; deletes nothing
+./clean.sh --apply                  # tier 1 only, one confirmation for the whole group
+./clean.sh --apply --dev            # also tier 2, item by item (y/n/a=all/q=quit)
+./clean.sh --apply --dev --risky    # also tier 3, each needs a typed word
 ```
 
-While it measures, a status line on stderr shows the folder being scanned (`--quiet` turns it off).
+| Tier | What | Checked before it is offered |
+|---|---|---|
+| **1. Safe anytime** | Caches in `~/Library/Caches` (not Apple's), `~/.npm`, Homebrew and pip caches (cleared with their own commands when installed) | The app that owns the cache is not running |
+| **2. Safe when dev and test are idle** | Xcode `DerivedData` and `iOS DeviceSupport`, the SwiftPM cache, `~/.cache`, `xcrun simctl delete unavailable`, Cargo `target/` folders under `~/github` that have a `Cargo.toml` and are git-ignored (`cargo clean`) | The tools that use that item are not running (checked per item: Xcode, `xcodebuild`, `swift-build`, `swift-package`, Simulator, `cargo`, `rustc`), and a `target/` has not changed in the last hour. A blocked item is shown with the reason and skipped. |
+| **3. Has implications** | The Trash (emptied, folder kept), `xcrun simctl erase all` (wipes simulator data), the iOS simulator runtime and local Time Machine snapshots | Each prints what it costs and needs a typed word (`trash`, `erase`). The runtime and the snapshots are only listed, with the command to run yourself. |
 
-It covers `~/Library/Caches` (except Apple's, and apps that are running), `~/.cache`, `~/.npm`,
-Homebrew and pip caches (cleared with their own commands when installed), Xcode `DerivedData` and
-`iOS DeviceSupport`, unavailable simulators, and Cargo `target/` folders under `~/github` that
-have a `Cargo.toml` and are git-ignored (cleared with `cargo clean`). Personal files are never
-candidates, every deletion is checked against an allowlist, symlinks are refused, and each
-action is appended to `reports/clean.log`. Local Time Machine snapshots are only listed, with the
-`sudo tmutil deletelocalsnapshots <date>` command to run yourself; the script never deletes them. Sizes on APFS can overstate what you get back when
-blocks are shared.
+`~/Downloads`, `~/Library/Messages` and the largest app-data folders are listed by size under
+**Report only**; they are never offered for deletion. Reading the Trash and Messages needs Full
+Disk Access for your terminal; without it the script says so instead of leaving them out.
+
+While it measures, a status line on stderr shows what it is doing and the folder it is scanning
+(`--quiet` turns it off). Every deletion is checked against an allowlist, symlinks are refused,
+and each action is appended to `reports/clean.log`. Sizes on APFS can overstate what you get
+back when blocks are shared.
 
 ### Memory report
 
